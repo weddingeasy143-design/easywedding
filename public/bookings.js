@@ -26,7 +26,7 @@ function bookingForm(b){
  const form=h('form',{class:'bk-form',novalidate:true},
   h('div',{class:'bk-grid'},
    h('label',null,'Vendor / contact name *',h('input',{name:'vendor',maxlength:'80',required:true,placeholder:'e.g. Raju Events',value:edit?b.vendor:''})),
-   h('label',null,'Phone number',h('input',{name:'phone',type:'tel',maxlength:'20',placeholder:'+91 98765 43210',value:edit?b.phone:''})),
+   h('label',null,'Phone number',h('input',{name:'phone',type:'tel',maxlength:'20',placeholder:'+91 87899 91983',value:edit?b.phone:''})),
    h('label',null,'Type',h('select',{name:'category'},...CATEGORIES.map(([v,t])=>h('option',{value:v,selected:edit?b.category===v:v==='pandal'},t)))),
    h('label',null,'Event / service date',h('input',{name:'eventDate',type:'date',value:edit?b.eventDate:''}))),
   h('p',{class:'bk-sub'},'What is booked — add one line, or several for a bulk booking (e.g. pandal + light + DJ + catering from the same vendor).'),

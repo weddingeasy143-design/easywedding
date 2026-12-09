@@ -11,6 +11,9 @@
     document.getElementById('shared-wrap').hidden = false;
     function showShared(a) {
       document.getElementById('pin-unlock').hidden = true;
+      var guestCard = document.getElementById('guest-add-card');
+      if (a.guestAddUrl) { document.getElementById('guest-add-link').href = a.guestAddUrl; guestCard.hidden = false; }
+      else guestCard.hidden = true;
       document.getElementById('shared-title').textContent = a.title || 'Our Wedding Album';
       document.getElementById('shared-sub').textContent = [a.partner1, a.partner2].filter(Boolean).join('  ♥  ');
       document.title = (a.title || 'Wedding Album') + ' · Easy Wedding';

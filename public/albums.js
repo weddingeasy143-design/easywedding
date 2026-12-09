@@ -18,7 +18,7 @@ async function api(path, opts) {
 const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 
-let user = null, features = null, pricing = null, albums = [], current = null;
+let user = null, features = null, pricing = null, albums = [], current = null, guestPhotos = [];
 
 function badge(a) {
   if (a.storage === 'permanent') return '<span class="fx-badge forever">Saved forever</span>';
@@ -72,6 +72,63 @@ function renderBuilder() {
     || '<p class="fx-note">No photos yet — add your first photo above; it becomes the cover.</p>';
   $('#photo-grid').querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', () => movePhoto(b.dataset.id, Number(b.dataset.mv))));
   $('#photo-grid').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => deletePhoto(b.dataset.del)));
+  renderGuest();
+  loadGuestPhotos();
+}
+
+/* ---------------- Guest photos (approve-first) ---------------- */
+function qrSvg(text) {
+  if (typeof window.qrcode !== 'function') return '';
+  for (let t = 4; t <= 40; t++) {
+    try { const qr = window.qrcode(t, 'M'); qr.addData(text); qr.make(); return qr.createSvgTag(4, 6); } catch {}
+  }
+  return '';
+}
+function renderGuest() {
+  const a = current; if (!a) return;
+  const on = !!a.guestEnabled && !!a.guestUrl;
+  $('#guest-toggle').textContent = a.guestEnabled ? 'Turn off guest photos' : 'Turn on guest photos';
+  $('#guest-state').textContent = a.guestEnabled
+    ? 'Guest photos are ON. Share the link or QR code below with your guests — every photo they send waits here for your approval, and joins the album only when you tap Approve.'
+    : 'Guest photos are off. Turn them on to get a private link and QR code to share at the wedding — guests add their photos, and a photo joins this album only when you approve it below.';
+  const row = $('#guest-link-row');
+  row.style.display = on ? 'flex' : 'none';
+  const qrBox = $('#guest-qr');
+  if (on) {
+    const url = location.origin + a.guestUrl;
+    $('#guest-link').value = url;
+    const svg = qrSvg(url);
+    qrBox.innerHTML = svg ? '<div style="display:inline-block;background:#fff;padding:10px;border:1px solid var(--fx-line);border-radius:12px;line-height:0">' + svg + '</div><p class="fx-note" style="margin:6px 0 0">Print this QR code for the venue, or send the link on WhatsApp.</p>' : '';
+  } else qrBox.innerHTML = '';
+  const pending = guestPhotos.filter(p => p.status === 'pending').length;
+  $('#guest-list-title').hidden = guestPhotos.length === 0;
+  $('#guest-list-title').textContent = 'Photos from your guests' + (pending ? ' — ' + pending + ' waiting for your approval' : '');
+  $('#guest-empty').hidden = !(a.guestEnabled && guestPhotos.length === 0);
+  $('#guest-grid').innerHTML = guestPhotos.map(p =>
+    '<div class="fx-photo"><img src="' + esc(p.thumbUrl) + '" alt="">' +
+    (p.guestName ? '<span style="position:absolute;top:0;left:0;right:0;padding:5px 8px;background:rgba(61,10,24,.72);color:#fdf3e3;font:600 12px system-ui,sans-serif">📸 ' + esc(p.guestName) + '</span>' : '') +
+    (p.status === 'pending'
+      ? '<div class="fx-pbtns"><button type="button" data-approve="' + esc(p.id) + '">✓ Approve</button><button type="button" data-reject="' + esc(p.id) + '">✕ Reject</button></div>'
+      : '<div class="fx-pbtns"><span style="flex:1;text-align:center;color:#fdf3e3;font:700 13px system-ui,sans-serif;padding:6px 2px">✓ In the album</span></div>') +
+    '</div>').join('');
+}
+async function loadGuestPhotos() {
+  if (!current) return;
+  const id = current.id;
+  try { const d = await api('/api/albums/' + id + '/guest-photos'); if (!current || current.id !== id) return; guestPhotos = d.photos || []; }
+  catch { guestPhotos = []; }
+  renderGuest();
+}
+async function guestAct(id, action) {
+  $('#guest-error').textContent = '';
+  try {
+    await api('/api/albums/' + current.id + '/guest-photos/' + id + '/' + action, json('POST', {}));
+    if (action === 'approve') {
+      const fresh = await api('/api/albums/' + current.id); current = fresh.album;
+      const ix = albums.findIndex(x => x.id === current.id); if (ix >= 0) albums[ix] = current;
+      renderList(); renderBuilder();
+    } else await loadGuestPhotos();
+  } catch (e) { $('#guest-error').textContent = e.message; }
 }
 async function movePhoto(id, dir) {
   const ids = current.photos.map(p => p.id), i = ids.indexOf(id), j = i + dir;
@@ -182,6 +239,20 @@ async function payGo() {
   $('#pay-cancel').addEventListener('click', () => $('#pay-dialog').close());
   $('#pay-go').addEventListener('click', payGo);
   $('#copy-link').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#share-link').value); $('#copy-link').textContent = 'Copied ✓'; setTimeout(() => $('#copy-link').textContent = 'Copy link', 1600); } catch {} });
+  $('#guest-toggle').addEventListener('click', async () => {
+    $('#guest-error').textContent = '';
+    try {
+      const d = await api('/api/albums/' + current.id + '/guest-toggle', json('POST', { enabled: !current.guestEnabled }));
+      current = d.album; const ix = albums.findIndex(x => x.id === current.id); if (ix >= 0) albums[ix] = current;
+      renderBuilder();
+    } catch (e) { $('#guest-error').textContent = e.message; }
+  });
+  $('#guest-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#guest-link').value); $('#guest-copy').textContent = 'Copied ✓'; setTimeout(() => $('#guest-copy').textContent = 'Copy link', 1600); } catch {} });
+  $('#guest-grid').addEventListener('click', e => {
+    const ap = e.target.closest('[data-approve]'), rj = e.target.closest('[data-reject]');
+    if (ap) guestAct(ap.dataset.approve, 'approve');
+    else if (rj && confirm('Reject this photo? It will be deleted permanently.')) guestAct(rj.dataset.reject, 'reject');
+  });
   async function savePin(pin) {
     try { const d = await api('/api/albums/' + current.id, json('PUT', { title: current.title, partner1: current.partner1, partner2: current.partner2, weddingDate: current.weddingDate, isPublic: current.isPublic, sharePin: pin })); current = d.album; const ix = albums.findIndex(x => x.id === current.id); if (ix >= 0) albums[ix] = current; renderBuilder(); $('#pin-note').textContent = pin ? 'PIN saved.' : 'PIN removed.'; }
     catch (e) { $('#pin-note').textContent = e.message; }
