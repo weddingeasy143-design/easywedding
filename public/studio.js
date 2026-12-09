@@ -457,6 +457,12 @@ if(pass.length<8)return stop('Choose a password of at least 8 characters.','#acc
 payState.signup={name,email,password:pass};
 return true;
 }
+/* The account error must not outlive the typing that fixes it: it used to
+   stay on screen after the field was filled in, because it was only
+   re-checked when the pay button was pressed again. Clear it (and the
+   field's invalid mark) the moment the visitor edits any account field. */
+for(const id of ['#acct-name','#acct-email','#acct-pass']){const inp=$(id);if(inp)inp.addEventListener('input',()=>{const err=$('#acct-error');if(err)err.textContent='';inp.removeAttribute('aria-invalid');inp.removeAttribute('aria-describedby');});}
+{const payPhone=$('#pay-phone');if(payPhone)payPhone.addEventListener('input',()=>{const err=$('#pay-error');if(err)err.textContent='';});}
 function setOverviewLink(url){$('#ov-link').value=url;$('#ov-open').href=url;$('#ov-wa').href='https://wa.me/?text='+encodeURIComponent('You are invited! Open our wedding invitation: '+url);renderQr(url);}
 async function renderQr(url){try{const img=$('#ov-qr');img.src=await window.QRCode.toDataURL(url,{margin:1,width:480});img.hidden=false;const dl=$('#ov-qr-dl');if(dl){dl.href=img.src;dl.hidden=false;}}catch{}}
 async function updateOwnerLink(){

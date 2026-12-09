@@ -57,17 +57,17 @@ export function calendarFile(c){const start=eventTimestamp(c);const stamp=t=>new
 const DEMO_FLAT={
  'premium-original':{groom:'Rupesh',bride:'Usha',venue:'The Lake Pichola Palace',address:'Lake Palace Road',city:'Udaipur, Rajasthan',date:'2027-02-14',time:'19:00'},
  'ivory-arch':{groom:'Goutam',bride:'Sweety',venue:'The Garden Pavilion',address:'Palace Road, Civil Lines',city:'Jaipur, Rajasthan',date:'2027-01-23',time:'18:30'},
- 'royal-prestige':{groom:'Arjun',bride:'Kavya',venue:'Umaid Heritage Lawns',address:'Circuit House Road',city:'Jodhpur, Rajasthan',date:'2026-11-29',time:'20:00'},
+ 'royal-prestige':{groom:'Arjun',bride:'Kavya',venue:'Umaid Heritage Lawns',address:'Circuit House Road',city:'Jodhpur, Rajasthan',date:'2027-02-07',time:'20:00'},
  'garden':{groom:'Rohan',bride:'Sneha',venue:'Green Valley Farms',address:'SP Ring Road',city:'Ahmedabad, Gujarat',date:'2027-03-06',time:'17:30'},
- 'haldi':{groom:'Kunal',bride:'Priya',venue:'Gomti Riverfront Lawns',address:'Gomti Nagar',city:'Lucknow, Uttar Pradesh',date:'2026-12-05',time:'10:30'},
+ 'haldi':{groom:'Kunal',bride:'Priya',venue:'Gomti Riverfront Lawns',address:'Gomti Nagar',city:'Lucknow, Uttar Pradesh',date:'2027-02-06',time:'10:30'},
  'mehndi':{groom:'Dev',bride:'Ishita',venue:'Chattarpur Greens',address:'Chattarpur',city:'New Delhi, Delhi',date:'2027-01-09',time:'16:00'},
  'sangeet':{groom:'Aditya',bride:'Divya',venue:'Backwater Breeze Resort',address:'Marine Drive',city:'Kochi, Kerala',date:'2027-02-20',time:'19:30'},
  'reception':{groom:'Vikram',bride:'Anjali',venue:'Deccan Pearl Convention',address:'Banjara Hills',city:'Hyderabad, Telangana',date:'2026-12-19',time:'19:00'},
  'midnight-noor':{groom:'Ayaan',bride:'Zara',venue:'Sea Princess Lawns',address:'Juhu Tara Road',city:'Mumbai, Maharashtra',date:'2027-01-16',time:'20:30'},
- 'blush-mehraab':{groom:'Kabir',bride:'Simran',venue:'Heritage Haveli',address:'Queens Road',city:'Amritsar, Punjab',date:'2026-11-21',time:'18:00'},
+ 'blush-mehraab':{groom:'Kabir',bride:'Simran',venue:'Heritage Haveli',address:'Queens Road',city:'Amritsar, Punjab',date:'2027-02-13',time:'18:00'},
  'emerald-darbar':{groom:'Yash',bride:'Riya',venue:'Ganga Kinare Mahal',address:'Assi Ghat Road',city:'Varanasi, Uttar Pradesh',date:'2027-03-13',time:'18:30'},
  'mandir-darwaza':{groom:'Nikhil',bride:'Shreya',venue:'The Royal Crown Banquet & Resort',address:'Sindri Road, Baliapur',city:'Dhanbad, Jharkhand',date:'2027-02-18',time:'07:45'},
- 'ram-mandir':{groom:'Kartik',bride:'Meera',venue:'Ramayanam Celebration Lawns',address:'Near Ram Janmbhoomi',city:'Ayodhya, Uttar Pradesh',date:'2026-12-12',time:'11:00'}};
+ 'ram-mandir':{groom:'Kartik',bride:'Meera',venue:'Ramayanam Celebration Lawns',address:'Near Ram Janmabhoomi',city:'Ayodhya, Uttar Pradesh',date:'2026-12-12',time:'11:00'}};
 export const SAMPLE_PHOTOS=Object.freeze({photoUrl:'couple.webp',groomPhoto:'groom.webp',bridePhoto:'bride.webp',venuePhotoUrl:'venue.webp',gallery:['couple.webp','groom.webp','bride.webp','venue.webp']});
 export function sampleCouple(theme){const d=DEMO_FLAT[theme]||DEMO_FLAT['premium-original'];return {groom:d.groom,bride:d.bride};}
 export function isSamplePreview(location){const hash=new URLSearchParams(location.hash.slice(1)),p=new URLSearchParams(location.search);return !hash.has('card')&&!p.has('bride')&&!p.has('groom');}

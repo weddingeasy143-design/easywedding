@@ -471,6 +471,12 @@ async function handleRequest(request,env){
  // Clean URLs: the .html pages redirect to their extension-less address.
  const CLEAN={'/studio.html':'/studio','/invite.html':'/invite','/guests.html':'/guests','/rsvps.html':'/rsvps','/pdf.html':'/pdf','/landing.html':'/','/index.html':'/dashboard','/index':'/dashboard','/workspace':'/dashboard','/workspace/':'/dashboard','/dashboard/':'/dashboard','/login.html':'/login','/bookings.html':'/bookings','/about.html':'/about','/contact.html':'/contact','/faq.html':'/faq','/privacy.html':'/privacy','/terms.html':'/terms','/refund.html':'/refund','/copyright.html':'/copyright','/register.html':'/register','/forgot-password.html':'/forgot-password'};
  if(request.method==='GET'&&CLEAN[path])return new Response(null,{status:301,headers:{'Location':CLEAN[path]+url.search,'X-EW-Origin':EW_ORIGIN}});
+ // Friendly preview addresses: /preview/<design> is the natural URL a person
+ // (or an older shared link) expects for a design's sample preview, but the
+ // preview itself lives at /invite?template=<design> — send them there
+ // instead of to a "Not found" page.
+ const previewPath=request.method==='GET'?path.match(/^\/preview\/([a-z0-9-]+?)\/?$/):null;
+ if(previewPath)return new Response(null,{status:302,headers:{'Location':'/invite?template='+previewPath[1]+(url.search?'&'+url.search.slice(1):''),'X-EW-Origin':EW_ORIGIN}});
  // /dashboard is the signed-in customer's planner (public/index.html); /workspace and /index redirect here via CLEAN.
  if(path==='/dashboard')return env.ASSETS.fetch(new Request(new URL('/index.html',url),request));
  if(path==='/')return env.ASSETS.fetch(new Request(new URL('/landing.html',url),request));

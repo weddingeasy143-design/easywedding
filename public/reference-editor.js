@@ -1,6 +1,6 @@
 /* Easy Wedding (easywedding.in) — original design & code © 2026 Chandan Kumar Mahato. All rights reserved. Origin fingerprint: EW-ORIGIN-2026-369eafc22a98. Unauthorised copying is prohibited. */
 import {referenceFields,referenceDefaults} from './reference-fields.js';
-import {getReferencePath,setReferencePath,refreshReferenceDates} from './reference-config.js';
+import {getReferencePath,setReferencePath,refreshReferenceDates,validReferenceDate} from './reference-config.js';
 import {prepareLocalPhoto,compressPhoto,browserOnlySession} from './photo-upload.js';
 
 const uploads=new Map();
@@ -18,7 +18,7 @@ export function referenceForConfig(config){
   if(gName&&SAMPLE_GROOMS.includes(value.gallery[0]?.caption))value.gallery[0].caption=gName;
   if(bName&&SAMPLE_BRIDES.includes(value.gallery[1]?.caption))value.gallery[1].caption=bName;
  }
- if(!config.reference){const offset=new Date(config.date+'T12:00:00Z')-new Date('2026-11-26T12:00:00Z');for(const e of value.events){const d=new Date(new Date(e.dateISO).getTime()+offset);const date=d.toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});const time=d.toLocaleTimeString('en-GB',{hour12:false,hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});e.dateISO=date+'T'+time+':00+05:30'}const wedding=value.events.find(e=>e.id==='wedding');if(wedding)wedding.dateISO=config.date+'T'+config.time+':00'+config.timezone;value.content.invitationMessage=config.message;value.content.quote=config.blessing;}
+ if(!config.reference){/* Shift the seed functions by how far the couple's wedding sits from the SEED wedding's own date. This used to be measured from a hard-coded 2026-11-26, but the seed in reference-fields.js is built around 2027-02-14 — so every fresh start pushed Haldi/Mehendi/Reception ~80 days away from the wedding day while the wedding itself stayed pinned. Measure from the seed wedding itself, so the gap can never drift again. */const seedWedding=value.events.find(e=>e.id==='wedding');const seedDate=seedWedding&&validReferenceDate(seedWedding.dateISO)?seedWedding.dateISO.slice(0,10):config.date;const offset=new Date(config.date+'T12:00:00Z')-new Date(seedDate+'T12:00:00Z');for(const e of value.events){const d=new Date(new Date(e.dateISO).getTime()+offset);const date=d.toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});const time=d.toLocaleTimeString('en-GB',{hour12:false,hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});e.dateISO=date+'T'+time+':00+05:30'}const wedding=value.events.find(e=>e.id==='wedding');if(wedding)wedding.dateISO=config.date+'T'+config.time+':00'+config.timezone;value.content.invitationMessage=config.message;value.content.quote=config.blessing;}
  return refreshReferenceDates(value);
 }
 export function renderReferenceEditor(form,config,changed){
