@@ -20,6 +20,7 @@
     $('#reg-form').addEventListener('submit', async function (e) {
       e.preventDefault(); var f = new FormData(e.target); var err = $('#reg-error'); err.textContent = '';
       if (!$('#agree').checked) { err.textContent = 'Please read and accept the vendor agreement (step 4) to continue.'; $('#agree').focus(); return; }
+      if (!$('#agree-terms').checked) { err.textContent = 'Please agree to the Terms of Service and Privacy Policy to continue.'; $('#agree-terms').focus(); return; }
       if (!phoneOk(f.get('phone'))) { err.textContent = 'Please enter a valid 10-digit mobile number.'; return; }
       if (!phoneOk(f.get('whatsapp'))) { err.textContent = 'Please enter a valid 10-digit WhatsApp number.'; return; }
       try {

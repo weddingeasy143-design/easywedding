@@ -70,6 +70,7 @@
     else if(!/^[6-9]\d{9}$/.test(phone))msg='Please enter a valid 10-digit mobile number. It should start with 6, 7, 8 or 9.';
     else if(!me&&password.length<8)msg='Choose a password of at least 8 characters.';
     else if(!me&&password.length>72)msg='Please use a password of 72 characters or fewer.';
+    else if(!$('#rg-consent')||!$('#rg-consent').checked)msg='Please tick the box to agree to the Terms of Service and Privacy Policy.';
     else{var typed=$('#rg-coupon').value.trim().toUpperCase();if(typed&&(!state.coupon||state.coupon.code.toUpperCase()!==typed))msg='Please press Apply to use your coupon, or clear the coupon box.';}
     if(msg){setError(msg);return null;}
     return me?{name:me.name||'',email:me.email,phone:phone,password:''}:{name:name,email:email,phone:phone,password:password};

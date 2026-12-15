@@ -92,8 +92,15 @@ function reviewReply(path,data){
  const message=document.createElement('p');message.className='reply-message';message.textContent=body;
  const help=document.createElement('p');help.textContent='Send this reply to the couple to complete your response.';
  const link=document.createElement('a');link.className='btn-royal';link.href=href;link.target='_blank';link.rel='noopener';link.textContent='Send in '+(config.rsvpMethod==='email'?'email':'WhatsApp');
+ const consent=document.createElement('label');consent.style.cssText='display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;color:#6f5a4c;margin:10px 0;text-align:left';
+ const cbox=document.createElement('input');cbox.type='checkbox';cbox.style.cssText='width:17px;height:17px;margin-top:2px;flex:none;accent-color:#75152e';
+ const ctext=document.createElement('span');ctext.innerHTML='I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>';
+ consent.append(cbox,ctext);
+ const gateSend=()=>{const on=cbox.checked;link.style.opacity=on?'':'0.45';link.style.pointerEvents=on?'':'none';link.setAttribute('aria-disabled',on?'false':'true');};
+ cbox.addEventListener('change',gateSend);gateSend();
+ link.addEventListener('click',e=>{if(!cbox.checked)e.preventDefault();});
  const close=document.createElement('button');close.className='btn-royal-outline';close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
- dialog.append(heading,message,help,link,close);dialog.showModal();
+ dialog.append(heading,message,help,consent,link,close);dialog.showModal();
  return new Response(JSON.stringify({reviewReady:true}),{headers:{'Content-Type':'application/json'}});
 }
 const nativeFetch=window.fetch.bind(window);

@@ -82,3 +82,8 @@ button.rg-card{width:100%;padding:0;font:inherit;text-align:left;cursor:pointer}
 .lg-note{margin-top:26px;padding:14px 16px;border-left:4px solid #c99a3d;background:#fff8e6;border-radius:8px;font-size:15.5px}
 .lg-body .lg-btn{margin:4px 6px 4px 0}
 @media(max-width:640px){.lg-toc ol{columns:1}.lg-body h2{font-size:23px}.lg-table th,.lg-table td{padding:9px 10px}}
+
+/* Consent line on data-collecting forms (DPDP) */
+.fg-form label.ew-consent{flex-direction:row;align-items:flex-start;gap:9px;margin:14px 0 2px;font:400 13.5px/1.55 system-ui,sans-serif;color:var(--mute)}
+.fg-form label.ew-consent input{width:17px;height:17px;margin-top:2px;padding:0;border:0;flex:none;accent-color:var(--maroon)}
+.fg-form label.ew-consent a{color:var(--maroon)}
