@@ -2,7 +2,7 @@ import {normalizeConfig} from '../public/config.js';
 import {validAudioHeader,AUDIO_TYPES} from '../public/audio-upload.js';
 import {exportAccountZip,eraseAccountData} from './account-data.js';
 import {inviteProgress} from './invite-progress.js';
-import {catalogPayload,SUPPORT,CATALOG_DESIGNS,CATALOG_ADDONS,cleanDesignOrder} from './catalog.js';
+import {catalogPayload,SUPPORT,CATALOG_DESIGNS,CATALOG_ADDONS,cleanDesignOrder,cleanDesignBadges} from './catalog.js';
 import {GH_LABEL,GH_BRANCH,unzipZip,ghGetRepo,ghGetFile,ghPutFile,ghDeleteFile,ghListFiles} from './github.js';
 const EW_ORIGIN='EW-ORIGIN-2026-369eafc22a98';
 /* Sign-in lifetime, the owner's rule: 15 quiet minutes brings a warning
@@ -60,6 +60,10 @@ async function setSiteSetting(env,key,value){await db(env).prepare('INSERT INTO 
    No saved order (or a broken one) = the default catalogue order:
    newest design first, Premium Original second. */
 async function designOrder(env){try{const raw=await siteSetting(env,'design_order');return cleanDesignOrder(raw?JSON.parse(raw):null);}catch{return cleanDesignOrder(null);}}
+/* NEW-badge switches — same pattern: owner ticks them in /boss
+   (Designs & prices), saved in site_settings 'design_badges'.
+   Nothing saved = only the newest design wears NEW. */
+async function designBadges(env){try{const raw=await siteSetting(env,'design_badges');return cleanDesignBadges(raw?JSON.parse(raw):null);}catch{return cleanDesignBadges(null);}}
 /* Vendor identity: EW-VND- + a crypto-random 6-digit number. The column is
    UNIQUE, and assignment retries on collision, so two vendors can never
    share a code and a code, once given, never changes and is never reused. */
@@ -678,12 +682,12 @@ async function handleRequest(request,env){
   const rows=await db(env).prepare('SELECT design_id,regular_paise,launch_paise,launch_active,visible FROM prices ORDER BY regular_paise DESC').all();
   const ready=[];for(const g of GATEWAYS)if(usable(await gatewayRow(env,g).catch(()=>null)))ready.push(g);
   const mapped=(rows.results||[]).map(r=>({id:r.design_id,regular:r.regular_paise,launch:r.launch_paise,current:r.launch_active?r.launch_paise:r.regular_paise,launchActive:!!r.launch_active,visible:r.visible!==0}));
-  return json({designs:mapped.filter(x=>!x.id.startsWith('addon-')),addons:mapped.filter(x=>x.id.startsWith('addon-')),gateways:ready,order:await designOrder(env)});
+  return json({designs:mapped.filter(x=>!x.id.startsWith('addon-')),addons:mapped.filter(x=>x.id.startsWith('addon-')),gateways:ready,order:await designOrder(env),badges:await designBadges(env)});
  }
  /* The catalogue itself — design/add-on names, styles and artwork (server/catalog.js
     is the one source for web + app). Prices stay on /api/pricing. */
  if(path==='/api/catalog'&&request.method==='GET'){
-  return json(catalogPayload(url.origin,await designOrder(env)),200,{'Cache-Control':'public, max-age=60'});
+  return json(catalogPayload(url.origin,await designOrder(env),await designBadges(env)),200,{'Cache-Control':'public, max-age=60'});
  }
  if(path.startsWith('/api/payments/webhook/')&&request.method==='POST'){
   const g=path.slice('/api/payments/webhook/'.length);if(!GATEWAYS.includes(g)||g==='payu')fail('Not found.',404);
@@ -2124,7 +2128,7 @@ async function handleRequest(request,env){
    /* designs = the template registry (server/catalog.js). /boss builds its
       designs list from this, so a new template shows up in admin by itself
       — no hard-coded admin list to update. */
-   return json({gateways,prices:priceRows.results||[],orders:orderRows.results||[],designOrder:await designOrder(env),designs:CATALOG_DESIGNS.map(d=>({id:d.id,name:d.name}))});
+   return json({gateways,prices:priceRows.results||[],orders:orderRows.results||[],designOrder:await designOrder(env),designBadges:await designBadges(env),designs:CATALOG_DESIGNS.map(d=>({id:d.id,name:d.name}))});
   }
   if(request.method==='PUT'){
    const input=await body(request,60000);
@@ -2154,8 +2158,10 @@ async function handleRequest(request,env){
    }
    let savedOrder=null;
    if(Array.isArray(input?.designOrder)){savedOrder=cleanDesignOrder(input.designOrder);await setSiteSetting(env,'design_order',JSON.stringify(savedOrder));await audit(env,adminUser,'design_order_update','designs',savedOrder.join(','));}
+   let savedBadges=null;
+   if(input?.designBadges&&typeof input.designBadges==='object'&&!Array.isArray(input.designBadges)){savedBadges=cleanDesignBadges({...await designBadges(env),...input.designBadges});await setSiteSetting(env,'design_badges',JSON.stringify(savedBadges));await audit(env,adminUser,'design_badges_update','designs',Object.keys(savedBadges).filter(id=>savedBadges[id]).join(',')||'none');}
    await audit(env,adminUser,'payments_or_prices_update','payments',(input?.gateways||[]).length+' gateway row(s) · '+(input?.prices||[]).length+' price row(s)');
-   return json({saved:true,...(savedOrder?{designOrder:savedOrder}:{})});
+   return json({saved:true,...(savedOrder?{designOrder:savedOrder}:{}),...(savedBadges?{designBadges:savedBadges}:{})});
   }
  }
  if(path==='/api/workspace'){

@@ -20,14 +20,18 @@
    appears in /boss and the catalogue by itself, first — no admin list to
    update by hand. If the owner has a saved order, a template missing from
    that saved order is new, so it goes on top and the owner's order stays
-   below it (cleanDesignOrder). `premium` marks the
+   below it (cleanDesignOrder). The NEW badge is the owner's switch in
+   /boss (Designs & prices), saved in site_settings 'design_badges';
+   by default only the newest design (top of this list) wears it, and a
+   template added later gets it until the owner turns it off.
+   `premium` marks the
    one premium design, whose full artwork is the ornaments opener; every other
    design's artwork is assets/wedding/<id>.webp with the 480px catalogue thumb. */
 export const CATALOG_DESIGNS=[
- {id:'lavender-vows',name:'Lavender Vows',style:'Lavender bow · ribbon reveal',premium:false,badge:'New',artwork:'/assets/wedding/lavender-vows.webp',thumbnail:'/assets/catalog/lavender-vows-480.webp'},
+ {id:'lavender-vows',name:'Lavender Vows',style:'Lavender bow · ribbon reveal',premium:false,artwork:'/assets/wedding/lavender-vows.webp',thumbnail:'/assets/catalog/lavender-vows-480.webp'},
  {id:'premium-original',name:'Premium Original',style:'Cinematic curtain & doors · 23 photos',premium:true,artwork:'/ornaments/opening-realistic.webp',thumbnail:'/assets/catalog/premium-original-480.webp'},
- {id:'mandir-darwaza',name:'Mandir Darwaza',style:'Golden temple doors · magical reveal',premium:false,badge:'New',artwork:'/assets/wedding/mandir-darwaza.webp',thumbnail:'/assets/catalog/mandir-darwaza-480.webp'},
- {id:'ram-mandir',name:'Ram Mandir',style:'Golden Ram temple · lotus countdown',premium:false,badge:'New',artwork:'/assets/wedding/ram-mandir.webp',thumbnail:'/assets/catalog/ram-mandir-480.webp'},
+ {id:'mandir-darwaza',name:'Mandir Darwaza',style:'Golden temple doors · magical reveal',premium:false,artwork:'/assets/wedding/mandir-darwaza.webp',thumbnail:'/assets/catalog/mandir-darwaza-480.webp'},
+ {id:'ram-mandir',name:'Ram Mandir',style:'Golden Ram temple · lotus countdown',premium:false,artwork:'/assets/wedding/ram-mandir.webp',thumbnail:'/assets/catalog/ram-mandir-480.webp'},
  {id:'royal-prestige',name:'Crimson Vows',style:'Rose drift · royal gates',premium:false,artwork:'/assets/wedding/royal-prestige.webp',thumbnail:'/assets/catalog/royal-prestige-480.webp'},
  {id:'mehndi',name:'Peacock Promise',style:'Feather sway · peacock fan',premium:false,artwork:'/assets/wedding/mehndi.webp',thumbnail:'/assets/catalog/mehndi-480.webp'},
  {id:'midnight-noor',name:'Starlit Vows',style:'Moonlit float · starlight reveal',premium:false,artwork:'/assets/wedding/midnight-noor.webp',thumbnail:'/assets/catalog/midnight-noor-480.webp'},
@@ -78,12 +82,24 @@ export function cleanDesignOrder(order){
  const fresh=DEFAULT_DESIGN_ORDER.filter(id=>!saved.includes(id));
  return [...fresh,...saved];
 }
-export function catalogPayload(origin,order){
+/* NEW-badge switches (owner, /boss Designs & prices): a saved map of
+   design id -> on/off. No saved map = only the newest design (top of
+   CATALOG_DESIGNS) wears NEW. A design missing from a saved map was
+   added after the owner last saved, so it is new and wears NEW until
+   the owner turns it off in /boss. */
+export function cleanDesignBadges(saved){
+ const has=saved&&typeof saved==='object'&&!Array.isArray(saved)&&CATALOG_DESIGNS.some(d=>Object.prototype.hasOwnProperty.call(saved,d.id));
+ const out={};
+ for(const d of CATALOG_DESIGNS)out[d.id]=has&&Object.prototype.hasOwnProperty.call(saved,d.id)?!!saved[d.id]:(has?true:d.id===CATALOG_DESIGNS[0].id);
+ return out;
+}
+export function catalogPayload(origin,order,badges){
  const abs=p=>p.startsWith('http')?p:origin+p;
  const rank=new Map(cleanDesignOrder(order).map((id,i)=>[id,i]));
+ const badgeOn=cleanDesignBadges(badges);
  const designs=[...CATALOG_DESIGNS].sort((a,b)=>rank.get(a.id)-rank.get(b.id));
  return {
-  designs:designs.map(d=>({id:d.id,name:d.name,style:d.style,premium:d.premium,artwork:abs(d.artwork),thumbnail:abs(d.thumbnail),...(d.badge?{badge:d.badge}:{})})),
+  designs:designs.map(d=>({id:d.id,name:d.name,style:d.style,premium:d.premium,artwork:abs(d.artwork),thumbnail:abs(d.thumbnail),...(badgeOn[d.id]?{badge:'New'}:{})})),
   addons:CATALOG_ADDONS.map(a=>({id:a.id,name:a.name,description:a.description})),
  };
 }

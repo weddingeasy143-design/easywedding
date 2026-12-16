@@ -1,10 +1,12 @@
 /* Easy Wedding (easywedding.in) — original design & code © 2026 Chandan Kumar Mahato. All rights reserved. Origin fingerprint: EW-ORIGIN-2026-369eafc22a98. Unauthorised copying is prohibited. */
-/* Catalogue homepage prices + design order. The HTML ships with the launch
-   prices and the default order (no-JS and search engines see them); this
-   refreshes every card, the Pass and the offer strip from /api/pricing so
-   an admin price edit shows here too, and re-orders the cards to the order
-   the owner saved in /boss (Designs & prices). Any failure keeps the
-   printed prices and the default order. */
+/* Catalogue homepage prices + design order + NEW badges. The HTML ships
+   with the launch prices, the default order and the default NEW badge
+   (no-JS and search engines see them); this refreshes every card, the
+   Pass and the offer strip from /api/pricing so an admin price edit shows
+   here too, re-orders the cards to the order the owner saved in /boss
+   (Designs & prices), and shows the NEW badge only on the designs the
+   owner ticked there. Any failure keeps the printed prices, the default
+   order and the printed badge. */
 
 /* paise → "₹1,199" (Indian digit grouping: ₹1,00,000). */
 export const rupees = (paise) => '₹' + Math.round(paise / 100).toLocaleString('en-IN');
@@ -34,9 +36,36 @@ export function applyDesignOrder(doc, order) {
   return true;
 }
 
+/* NEW badges follow the owner's tick-boxes in /boss (Designs & prices),
+   served as pricing.badges {designId: true/false}. The PREMIUM badge is
+   printed in the HTML and is never touched here. */
+export function applyBadges(doc, badges) {
+  if (!badges || typeof badges !== 'object') return false;
+  doc.querySelectorAll('.cat-card[data-design]').forEach((card) => {
+    const id = card.dataset.design;
+    if (!Object.prototype.hasOwnProperty.call(badges, id)) return;
+    const thumb = card.querySelector('.cat-thumb') || card;
+    let badge = [...thumb.querySelectorAll('.cat-badge')].find((b) => b.textContent.trim() === 'NEW');
+    if (badges[id]) {
+      if (!badge) {
+        badge = doc.createElement('span');
+        badge.className = 'cat-badge';
+        badge.textContent = 'NEW';
+        const off = thumb.querySelector('[data-off]');
+        if (off) thumb.insertBefore(badge, off); else thumb.appendChild(badge);
+      }
+      badge.hidden = false;
+    } else if (badge) {
+      badge.remove();
+    }
+  });
+  return true;
+}
+
 export function applyPricing(doc, pricing) {
   if (!pricing || !Array.isArray(pricing.designs)) return false;
   applyDesignOrder(doc, pricing.order);
+  applyBadges(doc, pricing.badges);
   let lowest = 0;
   let anyLaunch = false;
   pricing.designs.forEach((row) => {

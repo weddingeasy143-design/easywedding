@@ -113,7 +113,9 @@ $('#ord-csv').addEventListener('click',()=>{const esc=v=>'"'+String(v??'').repla
 /* Design order: the up/down arrows in Designs & prices move a design in
    the catalogue order. The new order is saved with the same Save button
    (collect() reads the row order) and then shows on the homepage catalog,
-   register, studio, compare page and search suggestions. */
+   register, studio, compare page and search suggestions. The NEW badge
+   tick-box in the same table works the same way: ticked designs wear the
+   NEW badge in the catalogue, saved with the same Save button. */
 function paintOrderButtons(table){
  const rows=[...table.querySelectorAll('[data-price-row]')].filter(r=>r.dataset.priceRow!=='ALL'&&!r.dataset.priceRow.startsWith('addon-'));
  rows.forEach((r,i)=>{const n=r.querySelector('.ad-order-num');if(n)n.textContent=String(i+1);
@@ -122,7 +124,7 @@ function paintOrderButtons(table){
 }
 function priceTable(target,rows,opts){
  const orderable=!!(opts&&opts.orderable);
- const t=el('table','ad-table');const hr=el('tr');for(const h of [...(orderable?['Order']:[]),'Name','Regular ₹','Launching ₹','Offer on','Show on site',...((opts&&opts.githubDelete)?['GitHub']:[])])hr.append(el('th',null,h));t.append(hr);
+ const t=el('table','ad-table');const hr=el('tr');for(const h of [...(orderable?['Order']:[]),'Name','Regular ₹','Launching ₹','Offer on','Show on site',...(orderable?['NEW badge']:[]),...((opts&&opts.githubDelete)?['GitHub']:[])])hr.append(el('th',null,h));t.append(hr);
  for(const p of rows){const tr=el('tr');tr.dataset.priceRow=p.design_id;
   if(orderable){const tdO=el('td');
    if(p.design_id!=='ALL'){const wrap=el('div','ad-order');
@@ -134,6 +136,14 @@ function priceTable(target,rows,opts){
   const act=document.createElement('input');act.type='checkbox';act.dataset.p='active';act.checked=!!p.launch_active;const tdA=el('td');tdA.append(act);
   const vis=document.createElement('input');vis.type='checkbox';vis.dataset.p='visible';vis.checked=p.visible!==0;const tdV=el('td');tdV.append(vis);
   tr.append(mk('regular',p.regular_paise),mk('launch',p.launch_paise),tdA,tdV);
+  if(orderable){const tdB=el('td');
+   if(p.design_id!=='ALL'){const nb=document.createElement('input');nb.type='checkbox';nb.dataset.p='newBadge';
+    const savedBadges=(opts&&opts.badges)||{};
+    nb.checked=Object.prototype.hasOwnProperty.call(savedBadges,p.design_id)?!!savedBadges[p.design_id]:(p.isNew||p.design_id==='lavender-vows');
+    nb.setAttribute('aria-label','Show NEW badge on '+(DESIGN_NAMES[p.design_id]||p.design_id));
+    nb.addEventListener('change',()=>{document.querySelectorAll('.save-status').forEach(x=>x.textContent='NEW badge changed — press Save prices to make it live.');});
+    tdB.append(nb);}
+   tr.append(tdB);}
   if(opts&&opts.githubDelete){const tdG=el('td');const del=el('button','ad-btn sm danger','Delete from GitHub');del.type='button';del.addEventListener('click',()=>deleteDesignFromGitHub(p.design_id));tdG.append(del);tr.append(tdG);}
   t.append(tr);}
  if(orderable)paintOrderButtons(t);
@@ -143,7 +153,7 @@ function renderPayments(){
  const savedOrder=Array.isArray(payState.designOrder)&&payState.designOrder.length?payState.designOrder:DESIGN_ORDER;
  const rank=id=>{const i=savedOrder.indexOf(id);return i<0?savedOrder.length+DESIGN_ORDER.indexOf(id):i;};
  const prices=[...payState.prices].sort((a,b)=>rank(a.design_id)-rank(b.design_id));
- priceTable($('#prices-table'),prices.filter(p=>!p.design_id.startsWith('addon-')),{githubDelete:true,orderable:true});priceTable($('#addons-table'),prices.filter(p=>p.design_id.startsWith('addon-')));}
+ priceTable($('#prices-table'),prices.filter(p=>!p.design_id.startsWith('addon-')),{githubDelete:true,orderable:true,badges:payState.designBadges||{}});priceTable($('#addons-table'),prices.filter(p=>p.design_id.startsWith('addon-')));}
 /* Grant-a-design dropdown, rebuilt from the registry whenever admin data
    loads so a new template can be granted without a code change. */
 function paintGrantDesigns(){const sel=$('#grant-design');if(!sel)return;const keep=sel.value;sel.replaceChildren();
@@ -167,7 +177,8 @@ async function ensurePayments(){payState=await api('/api/admin/payments');
 function collect(){const gateways=[...document.querySelectorAll('.ewp-card')].map(card=>{const get=n=>card.querySelector('[data-g="'+n+'"]');const out={gateway:card.dataset.gateway,enabled:get('enabled').checked,mode:get('mode').value,key_id:get('key_id').value.trim()};out['key_'+'secret']=get('secret').value;const cv=get('client_version');if(cv)out.client_version=cv.value.trim();const wu=get('webhook_username');if(wu)out.webhook_username=wu.value.trim();const ws=get('webhook_secret');if(ws)out['webhook_'+'secret']=ws.value;const wp=get('webhook_password');if(wp)out['webhook_'+'password']=wp.value;return out;});
  const prices=[...document.querySelectorAll('[data-price-row]')].map(row=>({design_id:row.dataset.priceRow,regular:Number(row.querySelector('[data-p="regular"]').value),launch:Number(row.querySelector('[data-p="launch"]').value),launch_active:row.querySelector('[data-p="active"]').checked,visible:row.querySelector('[data-p="visible"]').checked}));
  const designOrder=[...document.querySelectorAll('#prices-table [data-price-row]')].map(r=>r.dataset.priceRow).filter(id=>id!=='ALL'&&!id.startsWith('addon-'));
- return {gateways,prices,designOrder};}
+ const designBadges={};document.querySelectorAll('#prices-table [data-price-row]').forEach(r=>{const id=r.dataset.priceRow;if(id==='ALL'||id.startsWith('addon-'))return;const nb=r.querySelector('[data-p="newBadge"]');if(nb)designBadges[id]=nb.checked;});
+ return {gateways,prices,designOrder,designBadges};}
 document.addEventListener('click',async e=>{const btn=e.target.closest('.save-all');if(!btn)return;const out=document.querySelectorAll('.save-status');const say=m=>out.forEach(s=>s.textContent=m);const payload=collect();
  if(payload.prices.some(p=>!Number.isFinite(p.regular)||!Number.isFinite(p.launch))){say('Please check the prices — every box needs a number.');return;}
  btn.disabled=true;say('Saving…');try{await send('/api/admin/payments',payload);await ensurePayments();say('Saved — the live site now uses these settings.');}catch(err){say(err.message||'Save failed. Please try again.');}finally{btn.disabled=false;}});
