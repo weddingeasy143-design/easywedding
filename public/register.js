@@ -29,8 +29,22 @@
   /* ---- prices and payment options from the server ---- */
   function loadPricing(){
     if(state.pricing)return Promise.resolve(state.pricing);
-    if(!pricingRequest)pricingRequest=fetch('/api/pricing').then(function(r){if(!r.ok)throw new Error();return r.json();}).then(function(d){if(!d||!Array.isArray(d.designs))throw new Error();state.pricing=d;renderCardPrices();return d;}).catch(function(){pricingRequest=null;throw new Error('Prices could not be loaded. Please check your connection and try again.');});
+    if(!pricingRequest)pricingRequest=fetch('/api/pricing').then(function(r){if(!r.ok)throw new Error();return r.json();}).then(function(d){if(!d||!Array.isArray(d.designs))throw new Error();state.pricing=d;renderCardPrices();applyDesignOrder(d.order);return d;}).catch(function(){pricingRequest=null;throw new Error('Prices could not be loaded. Please check your connection and try again.');});
     return pricingRequest;
+  }
+  /* The owner's saved design order (from /boss) — same order as the
+     homepage catalog. No saved order = the printed default order. */
+  function applyDesignOrder(order){
+    if(!Array.isArray(order)||!order.length)return;
+    var grid=document.querySelector('.rg-grid');if(!grid)return;
+    var rank={};order.forEach(function(id,i){rank[id]=i;});
+    [].slice.call(grid.querySelectorAll('.rg-card[data-design]'))
+      .map(function(card,i){return{card:card,i:i};})
+      .sort(function(a,b){
+        var ra=rank[a.card.getAttribute('data-design')],rb=rank[b.card.getAttribute('data-design')];
+        return (ra==null?order.length+a.i:ra)-(rb==null?order.length+b.i:rb);
+      })
+      .forEach(function(x){grid.appendChild(x.card);});
   }
   function renderCardPrices(){
     state.pricing.designs.forEach(function(row){

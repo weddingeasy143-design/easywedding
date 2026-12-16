@@ -168,3 +168,9 @@ body.ad-noscroll{overflow:hidden}
 .ad-table{min-width:540px}
 .ad-table td:first-child{white-space:nowrap}
 .ad-card .ad-scroll{max-width:100%}
+
+/* Design order arrows (Designs & prices) — big tap targets for phone use. */
+.ad-order{display:flex;align-items:center;gap:6px}
+.ad-order-btn{min-width:42px;min-height:42px;padding:6px 10px;font-size:18px;line-height:1}
+.ad-order-btn:disabled{opacity:.35}
+.ad-order-num{min-width:22px;text-align:center;font-weight:700;color:var(--ad-maroon,#6b1428)}

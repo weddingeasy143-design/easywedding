@@ -1,8 +1,10 @@
 /* Easy Wedding (easywedding.in) — original design & code © 2026 Chandan Kumar Mahato. All rights reserved. Origin fingerprint: EW-ORIGIN-2026-369eafc22a98. Unauthorised copying is prohibited. */
-/* Catalogue homepage prices. The HTML ships with the launch prices (no-JS and
-   search engines see them); this refreshes every card, the Pass and the offer
-   strip from /api/pricing so an admin price edit shows here too. Any failure
-   keeps the printed prices. */
+/* Catalogue homepage prices + design order. The HTML ships with the launch
+   prices and the default order (no-JS and search engines see them); this
+   refreshes every card, the Pass and the offer strip from /api/pricing so
+   an admin price edit shows here too, and re-orders the cards to the order
+   the owner saved in /boss (Designs & prices). Any failure keeps the
+   printed prices and the default order. */
 
 /* paise → "₹1,199" (Indian digit grouping: ₹1,00,000). */
 export const rupees = (paise) => '₹' + Math.round(paise / 100).toLocaleString('en-IN');
@@ -11,8 +13,30 @@ export const rupees = (paise) => '₹' + Math.round(paise / 100).toLocaleString(
 export const percentOff = (regular, current) =>
   regular > current && current > 0 ? Math.round((regular - current) / regular * 100) : 0;
 
+/* Move the catalogue cards into the owner's saved order. Cards the order
+   does not name keep their printed place after the named ones. The search
+   script listens for this event so its restore/suggestions follow too. */
+export function applyDesignOrder(doc, order) {
+  if (!Array.isArray(order) || !order.length) return false;
+  const grid = doc.querySelector('.cat-grid');
+  if (!grid) return false;
+  const cards = [...grid.querySelectorAll('.cat-card[data-design]')];
+  if (!cards.length) return false;
+  const rank = new Map(order.map((id, i) => [id, i]));
+  cards
+    .map((card, i) => ({ card, i }))
+    .sort((a, b) => (rank.get(a.card.dataset.design) ?? order.length + a.i) - (rank.get(b.card.dataset.design) ?? order.length + b.i))
+    .forEach(({ card }) => grid.appendChild(card));
+  if (typeof window !== 'undefined') {
+    window.__ewDesignOrder = order.slice();
+    doc.dispatchEvent(new CustomEvent('ew-design-order', { detail: order.slice() }));
+  }
+  return true;
+}
+
 export function applyPricing(doc, pricing) {
   if (!pricing || !Array.isArray(pricing.designs)) return false;
+  applyDesignOrder(doc, pricing.order);
   let lowest = 0;
   let anyLaunch = false;
   pricing.designs.forEach((row) => {

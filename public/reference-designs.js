@@ -6,16 +6,19 @@ const design=(id,name,palette,floral,script,frame,motion,description)=>({
  scene:'/assets/wedding/'+id+'.webp',script,frame,motion,description
 });
 export const referenceDesigns={
+ 'lavender-vows':design('lavender-vows','Lavender Vows',
+  ['#faf5ff','#efe4f7','#5b3a7d','#57456b','#7d6d8f','#a97e3f','#d9b878','#6d4a94','#fffaf5'],
+  'lavender','vibes','120px 120px 28px 28px','bow','Lavender bow · ribbon reveal'),
+ 'premium-original':{...design('premium-original','Premium Original',
+  ['#fff7e8','#f7ecd4','#8d1730','#5e2f21','#755240','#c99a3d','#e8c876','#6d1025','#fff7e8'],
+  'ivory','vibes','6px','original','Original royal artwork · cinematic curtain & doors'),
+  premium:true,scene:'/ornaments/opening-realistic.webp',floral:'/ornaments/floral-corner.webp'},
  'mandir-darwaza':design('mandir-darwaza','Mandir Darwaza',
   ['#3a0410','#4d0a1a','#ffe9b0','#f1e3c2','#caa26a','#d9a441','#f3d27a','#e8c876','#2a030b'],
   'marigold','vibes','140px 140px 12px 12px','temple','Golden temple doors · magical reveal'),
  'ram-mandir':design('ram-mandir','Ram Mandir',
   ['#fdf6e3','#f6ead0','#5a2d12','#6e4520','#9a743f','#c9962e','#e8c876','#a8742a','#fffaf0'],
   'marigold','vibes','120px 120px 16px 16px','dawn','Golden Ram temple · lotus countdown'),
- 'premium-original':{...design('premium-original','Premium Original',
-  ['#fff7e8','#f7ecd4','#8d1730','#5e2f21','#755240','#c99a3d','#e8c876','#6d1025','#fff7e8'],
-  'ivory','vibes','6px','original','Original royal artwork · cinematic curtain & doors'),
-  premium:true,scene:'/ornaments/opening-realistic.webp',floral:'/ornaments/floral-corner.webp'},
  'ivory-arch':design('ivory-arch','Ivory Jasmine',
   ['#fff9ee','#f4e9d5','#703c2b','#654b37','#856c55','#b88b36','#e2c779','#784632','#fff9ee'],
   'ivory','vibes','999px 999px 18px 18px','veil','Jasmine breeze · silk reveal'),
@@ -45,10 +48,8 @@ export const referenceDesigns={
   'lotus','vibes','46% 46% 12px 12px','bloom','Lotus bloom · petal drift'),
  'emerald-darbar':design('emerald-darbar','Sacred Courtyard',
   ['#f7eee0','#eaddc8','#355448','#5c4938','#84715b','#ab7847','#d7b383','#3f5d4a','#fff8e8'],
-  'marigold','garden','80px 80px 5px 5px','fold','Terracotta warmth · courtyard fold'),
- 'lavender-vows':design('lavender-vows','Lavender Vows',
-  ['#faf5ff','#efe4f7','#5b3a7d','#57456b','#7d6d8f','#a97e3f','#d9b878','#6d4a94','#fffaf5'],
-  'lavender','vibes','120px 120px 28px 28px','bow','Lavender bow · ribbon reveal')
+  'marigold','garden','80px 80px 5px 5px','fold','Terracotta warmth · courtyard fold')
+
 };
 export const referenceDesignFor=id=>referenceDesigns[id]||referenceDesigns['ivory-arch'];
 const channels=hex=>hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255);

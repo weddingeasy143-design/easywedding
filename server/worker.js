@@ -2,7 +2,7 @@ import {normalizeConfig} from '../public/config.js';
 import {validAudioHeader,AUDIO_TYPES} from '../public/audio-upload.js';
 import {exportAccountZip,eraseAccountData} from './account-data.js';
 import {inviteProgress} from './invite-progress.js';
-import {catalogPayload,SUPPORT,CATALOG_DESIGNS} from './catalog.js';
+import {catalogPayload,SUPPORT,CATALOG_DESIGNS,CATALOG_ADDONS,cleanDesignOrder} from './catalog.js';
 import {GH_LABEL,GH_BRANCH,unzipZip,ghGetRepo,ghGetFile,ghPutFile,ghDeleteFile,ghListFiles} from './github.js';
 const EW_ORIGIN='EW-ORIGIN-2026-369eafc22a98';
 /* Sign-in lifetime, the owner's rule: 15 quiet minutes brings a warning
@@ -55,6 +55,11 @@ async function sendMail(env,{to,subject,text}){
 }
 async function siteSetting(env,key){try{const r=await db(env).prepare('SELECT value FROM site_settings WHERE key=?').bind(key).first();return r?.value??null;}catch{return null;}}
 async function setSiteSetting(env,key,value){await db(env).prepare('INSERT INTO site_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key,String(value)).run();}
+/* Design order — set by the owner in /boss (Designs & prices, up/down
+   arrows), stored in site_settings like the banner/tracking settings.
+   No saved order (or a broken one) = the default catalogue order:
+   newest design first, Premium Original second. */
+async function designOrder(env){try{const raw=await siteSetting(env,'design_order');return cleanDesignOrder(raw?JSON.parse(raw):null);}catch{return cleanDesignOrder(null);}}
 /* Vendor identity: EW-VND- + a crypto-random 6-digit number. The column is
    UNIQUE, and assignment retries on collision, so two vendors can never
    share a code and a code, once given, never changes and is never reused. */
@@ -673,12 +678,12 @@ async function handleRequest(request,env){
   const rows=await db(env).prepare('SELECT design_id,regular_paise,launch_paise,launch_active,visible FROM prices ORDER BY regular_paise DESC').all();
   const ready=[];for(const g of GATEWAYS)if(usable(await gatewayRow(env,g).catch(()=>null)))ready.push(g);
   const mapped=(rows.results||[]).map(r=>({id:r.design_id,regular:r.regular_paise,launch:r.launch_paise,current:r.launch_active?r.launch_paise:r.regular_paise,launchActive:!!r.launch_active,visible:r.visible!==0}));
-  return json({designs:mapped.filter(x=>!x.id.startsWith('addon-')),addons:mapped.filter(x=>x.id.startsWith('addon-')),gateways:ready});
+  return json({designs:mapped.filter(x=>!x.id.startsWith('addon-')),addons:mapped.filter(x=>x.id.startsWith('addon-')),gateways:ready,order:await designOrder(env)});
  }
  /* The catalogue itself — design/add-on names, styles and artwork (server/catalog.js
     is the one source for web + app). Prices stay on /api/pricing. */
  if(path==='/api/catalog'&&request.method==='GET'){
-  return json(catalogPayload(url.origin),200,{'Cache-Control':'public, max-age=300'});
+  return json(catalogPayload(url.origin,await designOrder(env)),200,{'Cache-Control':'public, max-age=60'});
  }
  if(path.startsWith('/api/payments/webhook/')&&request.method==='POST'){
   const g=path.slice('/api/payments/webhook/'.length);if(!GATEWAYS.includes(g)||g==='payu')fail('Not found.',404);
@@ -2116,7 +2121,10 @@ async function handleRequest(request,env){
    const gateways=(settings.results||[]).map(r=>{const fromEnv=envGateway(env,r.gateway);if(fromEnv)r={...r,...fromEnv};const x=extraOf(r);return {fromEnv:!!fromEnv,gateway:r.gateway,enabled:!!r.enabled,mode:r.mode,key_id:r.key_id||'',has_secret:!!r.key_secret,client_version:x.client_version||'',webhook_username:x.webhook_username||'',has_webhook_secret:!!x['webhook_'+'secret'],has_webhook_password:!!x['webhook_'+'password']};});
    const priceRows=await db(env).prepare('SELECT * FROM prices').all();
    const orderRows=await db(env).prepare('SELECT o.id,o.design_id,o.amount_paise,o.gateway,o.status,o.created_at,COALESCE(u.email,\'deleted account\') AS email FROM orders o LEFT JOIN users u ON u.id=o.user_id ORDER BY o.created_at DESC LIMIT 50').all();
-   return json({gateways,prices:priceRows.results||[],orders:orderRows.results||[]});
+   /* designs = the template registry (server/catalog.js). /boss builds its
+      designs list from this, so a new template shows up in admin by itself
+      — no hard-coded admin list to update. */
+   return json({gateways,prices:priceRows.results||[],orders:orderRows.results||[],designOrder:await designOrder(env),designs:CATALOG_DESIGNS.map(d=>({id:d.id,name:d.name}))});
   }
   if(request.method==='PUT'){
    const input=await body(request,60000);
@@ -2133,14 +2141,21 @@ async function handleRequest(request,env){
     await db(env).prepare('UPDATE payment_settings SET enabled=?,mode=?,key_id=?,key_secret=?,extra=? WHERE gateway=?')
      .bind(g.enabled?1:0,g.mode==='live'?'live':'test',typeof g.key_id==='string'?g.key_id.slice(0,200):cur.key_id,(typeof secretIn==='string'&&secretIn)?secretIn.slice(0,300):cur.key_secret,JSON.stringify(extra),g.gateway).run();
    }
+   /* Upsert, not just update: a brand-new template has no prices row yet,
+      so its first save from /boss creates the row. Only registry designs,
+      the All-Designs Pass and add-ons can ever get a row. */
+   const priceable=new Set([...CATALOG_DESIGNS.map(d=>d.id),...CATALOG_ADDONS.map(a=>a.id),'ALL']);
    for(const p of input?.prices||[]){
-    if(!p||typeof p.design_id!=='string')continue;
+    if(!p||typeof p.design_id!=='string'||!priceable.has(p.design_id))continue;
     const reg=Math.round(Number(p.regular)*100),launch=Math.round(Number(p.launch)*100);
     if(!Number.isFinite(reg)||!Number.isFinite(launch)||reg<0||launch<0||reg>100000000||launch>100000000)continue;
-    await db(env).prepare('UPDATE prices SET regular_paise=?,launch_paise=?,launch_active=?,visible=COALESCE(?,visible) WHERE design_id=?').bind(reg,launch,p.launch_active?1:0,typeof p.visible==='boolean'?(p.visible?1:0):null,p.design_id).run();
+    await ensureDesignVisibility(env);
+    await db(env).prepare('INSERT INTO prices(design_id,regular_paise,launch_paise,launch_active,visible) VALUES(?,?,?,?,?) ON CONFLICT(design_id) DO UPDATE SET regular_paise=excluded.regular_paise,launch_paise=excluded.launch_paise,launch_active=excluded.launch_active,visible=COALESCE(?,prices.visible)').bind(p.design_id,reg,launch,p.launch_active?1:0,typeof p.visible==='boolean'?(p.visible?1:0):1,typeof p.visible==='boolean'?(p.visible?1:0):null).run();
    }
+   let savedOrder=null;
+   if(Array.isArray(input?.designOrder)){savedOrder=cleanDesignOrder(input.designOrder);await setSiteSetting(env,'design_order',JSON.stringify(savedOrder));await audit(env,adminUser,'design_order_update','designs',savedOrder.join(','));}
    await audit(env,adminUser,'payments_or_prices_update','payments',(input?.gateways||[]).length+' gateway row(s) · '+(input?.prices||[]).length+' price row(s)');
-   return json({saved:true});
+   return json({saved:true,...(savedOrder?{designOrder:savedOrder}:{})});
   }
  }
  if(path==='/api/workspace'){

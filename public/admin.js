@@ -1,6 +1,6 @@
 /* Easy Wedding (easywedding.in) — original design & code © 2026 Chandan Kumar Mahato. All rights reserved. Origin fingerprint: EW-ORIGIN-2026-369eafc22a98. Unauthorised copying is prohibited. */
 const $=s=>document.querySelector(s);
-const DESIGN_NAMES={'mandir-darwaza':'Mandir Darwaza','ram-mandir':'Ram Mandir','premium-original':'Premium Original','royal-prestige':'Crimson Vows','ivory-arch':'Ivory Jasmine','garden':'Botanical Forever','haldi':'Golden Phere','mehndi':'Peacock Promise','sangeet':'Wisteria Vows','reception':'Champagne Forever','midnight-noor':'Starlit Vows','blush-mehraab':'Blush Lotus','emerald-darbar':'Sacred Courtyard','lavender-vows':'Lavender Vows','ALL':'All-Designs Pass','addon-personal':'Add-on · Personal Invitations','addon-language-hi':'Add-on · Extra Language (Hindi)','addon-pdf':'Add-on · Print-ready PDF','addon-gallery':'Add-on · Premium Gallery','addon-shortlink':'Add-on · Custom Short Link'};
+const DESIGN_NAMES={'lavender-vows':'Lavender Vows','premium-original':'Premium Original','mandir-darwaza':'Mandir Darwaza','ram-mandir':'Ram Mandir','royal-prestige':'Crimson Vows','mehndi':'Peacock Promise','midnight-noor':'Starlit Vows','haldi':'Golden Phere','ivory-arch':'Ivory Jasmine','garden':'Botanical Forever','sangeet':'Wisteria Vows','reception':'Champagne Forever','blush-mehraab':'Blush Lotus','emerald-darbar':'Sacred Courtyard','ALL':'All-Designs Pass','addon-personal':'Add-on · Personal Invitations','addon-language-hi':'Add-on · Extra Language (Hindi)','addon-pdf':'Add-on · Print-ready PDF','addon-gallery':'Add-on · Premium Gallery','addon-shortlink':'Add-on · Custom Short Link'};
 const DESIGN_ORDER=Object.keys(DESIGN_NAMES);
 const GUIDE={
  razorpay:{name:'Razorpay',key:'Key Id',secret:'Key Secret',steps:['Create a merchant account at razorpay.com.','Dashboard → Account & Settings → API Keys → Generate Key.','Paste the Key Id and Key Secret here, switch this gateway ON, and Save.','For real payments: complete KYC on Razorpay, then generate the Live-mode key and replace the test key here.'],hook:'Webhook (recommended): Razorpay Dashboard → Accounts & Settings → Webhooks → add the URL https://easywedding.in/api/payments/webhook/razorpay with events payment.captured and order.paid. Choose a secret there and paste the same secret in the Webhook Secret box here.'},
@@ -110,24 +110,64 @@ let ordTimer;$('#ord-q').addEventListener('input',()=>{clearTimeout(ordTimer);or
 $('#ord-csv').addEventListener('click',()=>{const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const lines=[['Date','Name','Email','Design','Amount (INR)','Discount (INR)','Coupon','Gateway','Status','Order id'].map(esc).join(',')];for(const o of lastOrders)lines.push([o.created_at,o.name,o.email,DESIGN_NAMES[o.design_id]||o.design_id,o.amount_paise/100,(o.discount_paise||0)/100,o.coupon||'',o.gateway,o.status,o.id].map(esc).join(','));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));a.download='easy-wedding-orders.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});
 
 // ---- Payments, designs & add-ons (one shared state + one Save) ----
+/* Design order: the up/down arrows in Designs & prices move a design in
+   the catalogue order. The new order is saved with the same Save button
+   (collect() reads the row order) and then shows on the homepage catalog,
+   register, studio, compare page and search suggestions. */
+function paintOrderButtons(table){
+ const rows=[...table.querySelectorAll('[data-price-row]')].filter(r=>r.dataset.priceRow!=='ALL'&&!r.dataset.priceRow.startsWith('addon-'));
+ rows.forEach((r,i)=>{const n=r.querySelector('.ad-order-num');if(n)n.textContent=String(i+1);
+  const up=r.querySelector('[data-move="-1"]'),down=r.querySelector('[data-move="1"]');
+  if(up)up.disabled=i===0;if(down)down.disabled=i===rows.length-1;});
+}
 function priceTable(target,rows,opts){
- const t=el('table','ad-table');const hr=el('tr');for(const h of ['Name','Regular ₹','Launching ₹','Offer on','Show on site',...((opts&&opts.githubDelete)?['GitHub']:[])])hr.append(el('th',null,h));t.append(hr);
- for(const p of rows){const tr=el('tr');tr.dataset.priceRow=p.design_id;tr.append(el('td',null,DESIGN_NAMES[p.design_id]||p.design_id));
+ const orderable=!!(opts&&opts.orderable);
+ const t=el('table','ad-table');const hr=el('tr');for(const h of [...(orderable?['Order']:[]),'Name','Regular ₹','Launching ₹','Offer on','Show on site',...((opts&&opts.githubDelete)?['GitHub']:[])])hr.append(el('th',null,h));t.append(hr);
+ for(const p of rows){const tr=el('tr');tr.dataset.priceRow=p.design_id;
+  if(orderable){const tdO=el('td');
+   if(p.design_id!=='ALL'){const wrap=el('div','ad-order');
+    const mkBtn=(dir,label)=>{const b=el('button','ad-btn sm ad-order-btn',label);b.type='button';b.dataset.move=String(dir);b.setAttribute('aria-label','Move '+(DESIGN_NAMES[p.design_id]||p.design_id)+(dir<0?' up':' down'));b.addEventListener('click',()=>{const sib=dir<0?tr.previousElementSibling:tr.nextElementSibling;if(!sib||!sib.dataset.priceRow||sib.dataset.priceRow==='ALL')return;if(dir<0)t.insertBefore(tr,sib);else t.insertBefore(sib,tr);paintOrderButtons(t);const st=document.querySelectorAll('.save-status');st.forEach(s=>s.textContent='Order changed — press Save prices to make it live.');});return b;};
+    wrap.append(mkBtn(-1,'↑'),el('span','ad-order-num',''),mkBtn(1,'↓'));tdO.append(wrap);}
+   tr.append(tdO);}
+  tr.append(el('td',null,(DESIGN_NAMES[p.design_id]||p.design_id)+(p.isNew?' · NEW — check price, then Save':'')));
   const mk=(key,v)=>{const i=document.createElement('input');i.type='number';i.min='0';i.step='1';i.dataset.p=key;i.value=Math.round(v/100);const td=el('td');td.append(i);return td;};
   const act=document.createElement('input');act.type='checkbox';act.dataset.p='active';act.checked=!!p.launch_active;const tdA=el('td');tdA.append(act);
   const vis=document.createElement('input');vis.type='checkbox';vis.dataset.p='visible';vis.checked=p.visible!==0;const tdV=el('td');tdV.append(vis);
   tr.append(mk('regular',p.regular_paise),mk('launch',p.launch_paise),tdA,tdV);
   if(opts&&opts.githubDelete){const tdG=el('td');const del=el('button','ad-btn sm danger','Delete from GitHub');del.type='button';del.addEventListener('click',()=>deleteDesignFromGitHub(p.design_id));tdG.append(del);tr.append(tdG);}
   t.append(tr);}
+ if(orderable)paintOrderButtons(t);
  const w=el('div','ad-scroll');w.append(t);clear(target).append(w);}
 function renderPayments(){
  const wrap=clear($('#gateway-cards'));for(const id of GATEWAY_ORDER){const g=payState.gateways.find(x=>x.gateway===id);if(g)wrap.append(gatewayCard(g));}
- const prices=[...payState.prices].sort((a,b)=>DESIGN_ORDER.indexOf(a.design_id)-DESIGN_ORDER.indexOf(b.design_id));
- priceTable($('#prices-table'),prices.filter(p=>!p.design_id.startsWith('addon-')),{githubDelete:true});priceTable($('#addons-table'),prices.filter(p=>p.design_id.startsWith('addon-')));}
-async function ensurePayments(){payState=await api('/api/admin/payments');renderPayments();}
+ const savedOrder=Array.isArray(payState.designOrder)&&payState.designOrder.length?payState.designOrder:DESIGN_ORDER;
+ const rank=id=>{const i=savedOrder.indexOf(id);return i<0?savedOrder.length+DESIGN_ORDER.indexOf(id):i;};
+ const prices=[...payState.prices].sort((a,b)=>rank(a.design_id)-rank(b.design_id));
+ priceTable($('#prices-table'),prices.filter(p=>!p.design_id.startsWith('addon-')),{githubDelete:true,orderable:true});priceTable($('#addons-table'),prices.filter(p=>p.design_id.startsWith('addon-')));}
+/* Grant-a-design dropdown, rebuilt from the registry whenever admin data
+   loads so a new template can be granted without a code change. */
+function paintGrantDesigns(){const sel=$('#grant-design');if(!sel)return;const keep=sel.value;sel.replaceChildren();
+ const order=payState&&Array.isArray(payState.designOrder)&&payState.designOrder.length?payState.designOrder:DESIGN_ORDER;
+ const ids=[...order.filter(id=>DESIGN_NAMES[id]),...Object.keys(DESIGN_NAMES).filter(id=>!order.includes(id))];
+ for(const id of ids){const o=el('option',null,id==='ALL'?'All-Designs Wedding Pass':DESIGN_NAMES[id]);o.value=id;sel.append(o);}
+ if(keep)sel.value=keep;}
+async function ensurePayments(){payState=await api('/api/admin/payments');
+ /* The designs list comes from the template registry on the server
+    (payState.designs), not from a hard-coded list here — a new template
+    appears in admin by itself, name and all. A template with no prices
+    row yet is shown with starter prices (₹499 / ₹11, offer on) and its
+    first Save creates the row. */
+ if(Array.isArray(payState.designs)){
+  for(const d of payState.designs)if(d&&d.id&&d.name)DESIGN_NAMES[d.id]=d.name;
+  const have=new Set((payState.prices||[]).map(r=>r.design_id));
+  for(const d of payState.designs)if(d&&d.id&&!have.has(d.id))payState.prices.push({design_id:d.id,regular_paise:49900,launch_paise:1100,launch_active:1,visible:1,isNew:true});
+  paintGrantDesigns();
+ }
+ renderPayments();}
 function collect(){const gateways=[...document.querySelectorAll('.ewp-card')].map(card=>{const get=n=>card.querySelector('[data-g="'+n+'"]');const out={gateway:card.dataset.gateway,enabled:get('enabled').checked,mode:get('mode').value,key_id:get('key_id').value.trim()};out['key_'+'secret']=get('secret').value;const cv=get('client_version');if(cv)out.client_version=cv.value.trim();const wu=get('webhook_username');if(wu)out.webhook_username=wu.value.trim();const ws=get('webhook_secret');if(ws)out['webhook_'+'secret']=ws.value;const wp=get('webhook_password');if(wp)out['webhook_'+'password']=wp.value;return out;});
  const prices=[...document.querySelectorAll('[data-price-row]')].map(row=>({design_id:row.dataset.priceRow,regular:Number(row.querySelector('[data-p="regular"]').value),launch:Number(row.querySelector('[data-p="launch"]').value),launch_active:row.querySelector('[data-p="active"]').checked,visible:row.querySelector('[data-p="visible"]').checked}));
- return {gateways,prices};}
+ const designOrder=[...document.querySelectorAll('#prices-table [data-price-row]')].map(r=>r.dataset.priceRow).filter(id=>id!=='ALL'&&!id.startsWith('addon-'));
+ return {gateways,prices,designOrder};}
 document.addEventListener('click',async e=>{const btn=e.target.closest('.save-all');if(!btn)return;const out=document.querySelectorAll('.save-status');const say=m=>out.forEach(s=>s.textContent=m);const payload=collect();
  if(payload.prices.some(p=>!Number.isFinite(p.regular)||!Number.isFinite(p.launch))){say('Please check the prices — every box needs a number.');return;}
  btn.disabled=true;say('Saving…');try{await send('/api/admin/payments',payload);await ensurePayments();say('Saved — the live site now uses these settings.');}catch(err){say(err.message||'Save failed. Please try again.');}finally{btn.disabled=false;}});
@@ -199,7 +239,8 @@ async function loadPending(){
  clear($('#pending-table')).append(table(['Name','Email','Status','Date',''],rows,'No pending sign-ups.'));
 }
 let cuTimer;$('#cu-q').addEventListener('input',()=>{clearTimeout(cuTimer);cuTimer=setTimeout(()=>loadCustomers().catch(handleErr),300);});
-{const sel=$('#grant-design');for(const [id,name] of Object.entries(DESIGN_NAMES)){const o=el('option',null,id==='ALL'?'All-Designs Wedding Pass':name);o.value=id;sel.append(o);}
+{const sel=$('#grant-design');
+paintGrantDesigns();
  $('#grant-form').addEventListener('submit',async e=>{e.preventDefault();const status=$('#grant-status');status.textContent='Unlocking…';try{await send('/api/admin/grant',{email:$('#grant-email').value,designId:sel.value,amount:$('#grant-amount').value},'POST');status.textContent='Unlocked '+(sel.selectedOptions[0]?.textContent||sel.value)+' for '+$('#grant-email').value+'.';e.target.reset();loadCustomers().catch(handleErr);}catch(err){status.textContent=err.message;}});
  $('#reset-form').addEventListener('submit',async e=>{e.preventDefault();const status=$('#reset-status');status.textContent='Creating…';try{const d=await send('/api/admin/reset-password',{email:$('#reset-email').value},'POST');status.textContent='New password for '+$('#reset-email').value+': '+d.temporaryPassword+' — send it to them now; it is not shown again.';e.target.reset();}catch(err){status.textContent=err.message;}});}
 

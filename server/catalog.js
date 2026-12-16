@@ -12,13 +12,22 @@
  * Artwork paths are root-relative; the payload builder prefixes the request
  * origin so the app always receives absolute URLs on the serving domain. */
 
-/* Order is the catalogue order (the landing grid's order). `premium` marks the
+/* Order is the DEFAULT catalogue order (the landing grid's order): the newest
+   design first, Premium Original second. The owner can change the order in
+   /boss (Designs & prices, up/down arrows); that saved order lives in
+   site_settings 'design_order' and outranks this list everywhere.
+   ADDING A NEW TEMPLATE: put its entry at the TOP of this list. It then
+   appears in /boss and the catalogue by itself, first — no admin list to
+   update by hand. If the owner has a saved order, a template missing from
+   that saved order is new, so it goes on top and the owner's order stays
+   below it (cleanDesignOrder). `premium` marks the
    one premium design, whose full artwork is the ornaments opener; every other
    design's artwork is assets/wedding/<id>.webp with the 480px catalogue thumb. */
 export const CATALOG_DESIGNS=[
+ {id:'lavender-vows',name:'Lavender Vows',style:'Lavender bow · ribbon reveal',premium:false,badge:'New',artwork:'/assets/wedding/lavender-vows.webp',thumbnail:'/assets/catalog/lavender-vows-480.webp'},
+ {id:'premium-original',name:'Premium Original',style:'Cinematic curtain & doors · 23 photos',premium:true,artwork:'/ornaments/opening-realistic.webp',thumbnail:'/assets/catalog/premium-original-480.webp'},
  {id:'mandir-darwaza',name:'Mandir Darwaza',style:'Golden temple doors · magical reveal',premium:false,badge:'New',artwork:'/assets/wedding/mandir-darwaza.webp',thumbnail:'/assets/catalog/mandir-darwaza-480.webp'},
  {id:'ram-mandir',name:'Ram Mandir',style:'Golden Ram temple · lotus countdown',premium:false,badge:'New',artwork:'/assets/wedding/ram-mandir.webp',thumbnail:'/assets/catalog/ram-mandir-480.webp'},
- {id:'premium-original',name:'Premium Original',style:'Cinematic curtain & doors · 23 photos',premium:true,artwork:'/ornaments/opening-realistic.webp',thumbnail:'/assets/catalog/premium-original-480.webp'},
  {id:'royal-prestige',name:'Crimson Vows',style:'Rose drift · royal gates',premium:false,artwork:'/assets/wedding/royal-prestige.webp',thumbnail:'/assets/catalog/royal-prestige-480.webp'},
  {id:'mehndi',name:'Peacock Promise',style:'Feather sway · peacock fan',premium:false,artwork:'/assets/wedding/mehndi.webp',thumbnail:'/assets/catalog/mehndi-480.webp'},
  {id:'midnight-noor',name:'Starlit Vows',style:'Moonlit float · starlight reveal',premium:false,artwork:'/assets/wedding/midnight-noor.webp',thumbnail:'/assets/catalog/midnight-noor-480.webp'},
@@ -29,7 +38,6 @@ export const CATALOG_DESIGNS=[
  {id:'reception',name:'Champagne Forever',style:'Candlelight drift · editorial reveal',premium:false,artwork:'/assets/wedding/reception.webp',thumbnail:'/assets/catalog/reception-480.webp'},
  {id:'blush-mehraab',name:'Blush Lotus',style:'Lotus bloom · petal drift',premium:false,artwork:'/assets/wedding/blush-mehraab.webp',thumbnail:'/assets/catalog/blush-mehraab-480.webp'},
  {id:'emerald-darbar',name:'Sacred Courtyard',style:'Terracotta warmth · courtyard fold',premium:false,artwork:'/assets/wedding/emerald-darbar.webp',thumbnail:'/assets/catalog/emerald-darbar-480.webp'},
- {id:'lavender-vows',name:'Lavender Vows',style:'Lavender bow · ribbon reveal',premium:false,badge:'New',artwork:'/assets/wedding/lavender-vows.webp',thumbnail:'/assets/catalog/lavender-vows-480.webp'},
 ];
 
 /* The paid add-ons, in the studio's order (public/studio.js ADDON_NAMES /
@@ -56,10 +64,26 @@ export const SUPPORT={
 };
 
 /** The /api/catalog body for [origin] (e.g. "https://easywedding.in"). */
-export function catalogPayload(origin){
+export const DEFAULT_DESIGN_ORDER=CATALOG_DESIGNS.map(d=>d.id);
+/* A saved order (from /boss) may name designs that no longer exist or miss
+   new ones: keep the known ids in the owner's order, then append anything
+   missing in default order. No saved order = the default order. */
+export function cleanDesignOrder(order){
+ const known=new Set(DEFAULT_DESIGN_ORDER);
+ const saved=[];
+ if(Array.isArray(order))for(const id of order)if(known.has(id)&&!saved.includes(id))saved.push(id);
+ if(!saved.length)return [...DEFAULT_DESIGN_ORDER];
+ /* Designs missing from the saved order were added after the owner saved
+    it — new templates go on top, the owner's order stays below them. */
+ const fresh=DEFAULT_DESIGN_ORDER.filter(id=>!saved.includes(id));
+ return [...fresh,...saved];
+}
+export function catalogPayload(origin,order){
  const abs=p=>p.startsWith('http')?p:origin+p;
+ const rank=new Map(cleanDesignOrder(order).map((id,i)=>[id,i]));
+ const designs=[...CATALOG_DESIGNS].sort((a,b)=>rank.get(a.id)-rank.get(b.id));
  return {
-  designs:CATALOG_DESIGNS.map(d=>({id:d.id,name:d.name,style:d.style,premium:d.premium,artwork:abs(d.artwork),thumbnail:abs(d.thumbnail),...(d.badge?{badge:d.badge}:{})})),
+  designs:designs.map(d=>({id:d.id,name:d.name,style:d.style,premium:d.premium,artwork:abs(d.artwork),thumbnail:abs(d.thumbnail),...(d.badge?{badge:d.badge}:{})})),
   addons:CATALOG_ADDONS.map(a=>({id:a.id,name:a.name,description:a.description})),
  };
 }

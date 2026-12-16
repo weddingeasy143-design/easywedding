@@ -299,6 +299,23 @@ if (dialog) {
     strip.append(button);
   });
 
+  /* The owner's saved design order (from /boss, announced by catalog.js):
+     this strip follows the same order as the catalogue, numbers included. */
+  const applyStripOrder = (order) => {
+    if (!strip || !Array.isArray(order) || !order.length) return;
+    const rank = new Map(order.map((id, i) => [id, i]));
+    [...strip.querySelectorAll('.ftpl-card')]
+      .map((card, i) => ({ card, i }))
+      .sort((a, b) => (rank.get(a.card.dataset.warmId) ?? order.length + a.i) - (rank.get(b.card.dataset.warmId) ?? order.length + b.i))
+      .forEach(({ card }, i) => {
+        strip.appendChild(card);
+        const name = card.querySelector('.ftpl-name');
+        if (name) name.textContent = name.textContent.replace(/^\d+/, String(i + 1).padStart(2, '0'));
+      });
+  };
+  document.addEventListener('ew-design-order', (e) => applyStripOrder(e.detail));
+  if (window.__ewDesignOrder) applyStripOrder(window.__ewDesignOrder);
+
   /* Pricing cards, hero thumbnails and the studio band all play the same
      preview. Delegated, because the studio band is rebuilt by another module;
      links keep their invite href as the no-JS fallback. */

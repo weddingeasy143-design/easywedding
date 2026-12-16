@@ -72,8 +72,11 @@
     'lavender-vows': ['lavender', 'purple', 'baingani', 'violet', 'bow', 'ribbon', 'phool', 'floral', 'lilac', 'vows', 'romantic']
   };
 
-  /* Shown when a search finds nothing — never an empty page. */
-  var POPULAR = ['mandir-darwaza', 'ram-mandir', 'premium-original'];
+  /* Shown when a search finds nothing — never an empty page. Default is
+     the first four of the default catalogue order; when the owner saves a
+     different order in /boss, catalog.js announces it (ew-design-order)
+     and the suggestions become the first four of that order. */
+  var POPULAR = ['lavender-vows', 'premium-original', 'mandir-darwaza', 'ram-mandir'];
 
   function tokenize(text) {
     return String(text || '')
@@ -254,6 +257,30 @@
       apply();
       input.focus();
     }
+
+    /* The owner's saved design order (from /boss, via catalog.js): the
+       restore order and the no-result suggestions follow it. */
+    function applyOrder(order) {
+      if (!Array.isArray(order) || !order.length) return;
+      var rank = {};
+      order.forEach(function (id, i) { rank[id] = i; });
+      var pos = function (el, i) {
+        var r = rank[el.getAttribute('data-design')];
+        return r == null ? order.length + i : r;
+      };
+      originalOrder = originalOrder
+        .map(function (el, i) { return { el: el, i: i }; })
+        .sort(function (a, b) { return pos(a.el, a.i) - pos(b.el, b.i); })
+        .map(function (x) { return x.el; });
+      designs.forEach(function (d) {
+        var r = rank[d.id];
+        if (r != null) d.index = r;
+      });
+      POPULAR = order.slice(0, 4);
+      if (!input.value.trim()) restore();
+    }
+    document.addEventListener('ew-design-order', function (e) { applyOrder(e.detail); });
+    if (window.__ewDesignOrder) applyOrder(window.__ewDesignOrder);
 
     input.addEventListener('input', apply);
     input.addEventListener('keydown', function (e) { if (e.key === 'Escape') reset(); });

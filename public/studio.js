@@ -525,6 +525,17 @@ function updatePrices(){
    design leaves the template picker and cannot be started new. Owners keep
    full access to designs they already bought — their invitations keep
    working — and an invitation opened from a link (#card=) is never moved. */
+/* The owner's saved design order (from /boss) — the studio design chooser
+   follows the same order as the homepage catalog, numbers included. */
+function applyStudioOrder(d){
+ const order=d&&Array.isArray(d.order)?d.order:null;if(!order||!order.length)return;
+ const wrap=document.querySelector('#theme-options');if(!wrap)return;
+ const rank=new Map(order.map((id,i)=>[id,i]));
+ [...wrap.querySelectorAll('.theme-card')]
+  .map((card,i)=>({card,i,id:card.querySelector('input')?.value}))
+  .sort((a,b)=>(rank.get(a.id)??order.length+a.i)-(rank.get(b.id)??order.length+b.i))
+  .forEach(({card},i)=>{wrap.appendChild(card);const n=card.querySelector('.theme-number');if(n)n.textContent=String(i+1).padStart(2,'0');});
+}
 async function applyStudioVisibility(d){
  if(!d||!Array.isArray(d.designs))return;
  const hidden=new Set(d.designs.filter(r=>r&&r.visible===false).map(r=>r.id));
@@ -535,12 +546,12 @@ async function applyStudioVisibility(d){
  const mine=id=>owned.includes('ALL')||owned.includes(id);
  if(hidden.has(config.theme)&&!mine(config.theme)&&!location.hash.includes('card=')){
   if(selectedTheme===config.theme){location.replace('/#pricing');return;}
-  const firstVisible=Object.keys(eventThemes).find(k=>!hidden.has(k));
+  const firstVisible=(Array.isArray(d.order)&&d.order.length?d.order:Object.keys(eventThemes)).find(k=>!hidden.has(k)&&Object.hasOwn(eventThemes,k));
   if(firstVisible){config=normalizeConfig({...config,theme:firstVisible});fillForm();refresh(false);}
  }
  document.querySelectorAll('#theme-options .theme-card').forEach(card=>{const v=card.querySelector('input')?.value;if(v&&hidden.has(v)&&!mine(v)&&v!==config.theme)card.hidden=true;});
 }
-if(typeof fetch==='function')fetch('/api/pricing').then(r=>r.ok?r.json():null).then(d=>{if(d){payPricing=d;updatePrices();applyStudioVisibility(d);}}).catch(()=>{});
+if(typeof fetch==='function')fetch('/api/pricing').then(r=>r.ok?r.json():null).then(d=>{if(d){payPricing=d;updatePrices();applyStudioOrder(d);applyStudioVisibility(d);}}).catch(()=>{});
 form.addEventListener('change',event=>{if(event.target.name==='theme')updatePrices();});
 
 // ---- Review summary (step 8) ----
