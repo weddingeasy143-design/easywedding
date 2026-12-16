@@ -45,7 +45,10 @@ export const referenceDesigns={
   'lotus','vibes','46% 46% 12px 12px','bloom','Lotus bloom · petal drift'),
  'emerald-darbar':design('emerald-darbar','Sacred Courtyard',
   ['#f7eee0','#eaddc8','#355448','#5c4938','#84715b','#ab7847','#d7b383','#3f5d4a','#fff8e8'],
-  'marigold','garden','80px 80px 5px 5px','fold','Terracotta warmth · courtyard fold')
+  'marigold','garden','80px 80px 5px 5px','fold','Terracotta warmth · courtyard fold'),
+ 'lavender-vows':design('lavender-vows','Lavender Vows',
+  ['#faf5ff','#efe4f7','#5b3a7d','#57456b','#7d6d8f','#a97e3f','#d9b878','#6d4a94','#fffaf5'],
+  'lavender','vibes','120px 120px 28px 28px','bow','Lavender bow · ribbon reveal')
 };
 export const referenceDesignFor=id=>referenceDesigns[id]||referenceDesigns['ivory-arch'];
 const channels=hex=>hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255);
@@ -73,7 +76,8 @@ const profiles={
  candle:{duration:3.1,floral:22000,turn:1,drift:6,enter:{y:22,scale:.99},door:left=>({x:left?'-30%':'30%',scale:1.2,opacity:0})},
  moon:{duration:3.4,floral:20000,turn:2,drift:14,enter:{y:32,scale:.96},door:left=>({x:left?'-106%':'106%',y:'-14%',scale:1.12,opacity:0})},
  bloom:{duration:2.7,floral:14500,turn:4,drift:12,enter:{y:18,scale:.92,rotate:-1.5},door:left=>({x:left?'-105%':'105%',rotate:left?-12:12,scale:1.06,opacity:0})},
- fold:{duration:3,floral:16000,turn:2.5,drift:10,enter:{x:-20,y:24,scale:.97},door:left=>({x:left?'-95%':'95%',rotateY:left?-68:68,y:'8%',opacity:0})}
+ fold:{duration:3,floral:16000,turn:2.5,drift:10,enter:{x:-20,y:24,scale:.97},door:left=>({x:left?'-95%':'95%',rotateY:left?-68:68,y:'8%',opacity:0})},
+ bow:{duration:3.1,floral:15000,turn:2,drift:9,enter:{y:30,scale:.96},door:left=>({x:left?'-102%':'102%',rotate:left?-3:3,y:'-6%',opacity:0})}
 };
 export function referenceMotionFor(design){
  const p=profiles[design.motion];

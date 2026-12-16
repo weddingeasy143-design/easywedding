@@ -10,6 +10,7 @@ import * as blushMehraab from "./blush-mehraab";
 import * as emeraldDarbar from "./emerald-darbar";
 import * as ramMandir from "./ram-mandir";
 import * as mandirDarwaza from "./mandir-darwaza";
+import * as lavenderVows from "./lavender-vows";
 
 /* Per-design opening acts (owner's rule): every design except Premium
    Original opens with its OWN Tap-to-Reveal screen (beat 0) and its OWN
@@ -35,4 +36,5 @@ export const OPENING_ACTS: Record<
   "emerald-darbar": emeraldDarbar,
   "ram-mandir": ramMandir,
   "mandir-darwaza": mandirDarwaza,
+  "lavender-vows": lavenderVows,
 };

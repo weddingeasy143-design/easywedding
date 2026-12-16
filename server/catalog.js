@@ -29,6 +29,7 @@ export const CATALOG_DESIGNS=[
  {id:'reception',name:'Champagne Forever',style:'Candlelight drift · editorial reveal',premium:false,artwork:'/assets/wedding/reception.webp',thumbnail:'/assets/catalog/reception-480.webp'},
  {id:'blush-mehraab',name:'Blush Lotus',style:'Lotus bloom · petal drift',premium:false,artwork:'/assets/wedding/blush-mehraab.webp',thumbnail:'/assets/catalog/blush-mehraab-480.webp'},
  {id:'emerald-darbar',name:'Sacred Courtyard',style:'Terracotta warmth · courtyard fold',premium:false,artwork:'/assets/wedding/emerald-darbar.webp',thumbnail:'/assets/catalog/emerald-darbar-480.webp'},
+ {id:'lavender-vows',name:'Lavender Vows',style:'Lavender bow · ribbon reveal',premium:false,badge:'New',artwork:'/assets/wedding/lavender-vows.webp',thumbnail:'/assets/catalog/lavender-vows-480.webp'},
 ];
 
 /* The paid add-ons, in the studio's order (public/studio.js ADDON_NAMES /

@@ -68,7 +68,8 @@
     'sangeet': ['sangeet', 'music', 'dance', 'naach', 'gaana', 'wisteria', 'violet', 'purple', 'vows', 'party'],
     'reception': ['reception', 'champagne', 'party', 'celebration', 'jashn', 'candlelight', 'noor', 'forever', 'pritibhoj'],
     'blush-mehraab': ['blush', 'pink', 'gulabi', 'lotus', 'kamal', 'mehraab', 'arch', 'petal', 'pankhudi'],
-    'emerald-darbar': ['emerald', 'panna', 'green', 'hara', 'darbar', 'court', 'mahal', 'palace', 'courtyard', 'aangan', 'sacred', 'pavitra', 'terracotta']
+    'emerald-darbar': ['emerald', 'panna', 'green', 'hara', 'darbar', 'court', 'mahal', 'palace', 'courtyard', 'aangan', 'sacred', 'pavitra', 'terracotta'],
+    'lavender-vows': ['lavender', 'purple', 'baingani', 'violet', 'bow', 'ribbon', 'phool', 'floral', 'lilac', 'vows', 'romantic']
   };
 
   /* Shown when a search finds nothing — never an empty page. */

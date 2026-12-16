@@ -106,6 +106,7 @@ body[data-invitation-design='blush-mehraab'] .theme-opening-card{border-radius:1
 body[data-invitation-design='emerald-darbar'] .theme-opening-card{border-radius:50px 50px 4px 4px}
 body[data-invitation-design='mandir-darwaza'] .theme-opening-card{border-radius:140px 140px 12px 12px}
 body[data-invitation-design='ram-mandir'] .theme-opening-card{border-radius:120px 120px 16px 16px}
+body[data-invitation-design='lavender-vows'] .theme-opening-card{border-radius:120px 120px 28px 28px}
 @media(max-width:600px){
  body[data-invitation-design] .theme-floral-bottom{width:180px;opacity:.14}
  body[data-invitation-design] .theme-opening-card{max-width:100%}
@@ -115,4 +116,71 @@ body[data-invitation-design='ram-mandir'] .theme-opening-card{border-radius:120p
 @media(prefers-reduced-motion:reduce){
  body[data-invitation-design] .theme-floral{will-change:auto;transform:none!important}
  body[data-invitation-design] .theme-section-art{transform:none}
+}
+/* Corner florals hug the corners and never cover words (owner order, 16 Dec 2026).
+   Clusters sit in the corner and paint behind the text; size raised back toward
+   the old fuller look (owner: 'thora sa purana wala corner hoga toh acha lagega')
+   while words always stay on top and fully readable. */
+body[data-invitation-design] img.theme-floral,body[data-premium] img.theme-floral{z-index:0}
+body[data-invitation-design] main section>div:not(.theme-section-art):not([class*='absolute']),
+body[data-premium] main section>div:not(.theme-section-art):not([class*='absolute']){position:relative;z-index:1}
+body[data-invitation-design] main section div[class*='rounded-2xl']>div:not([class*='absolute']),
+body[data-premium] main section div[class*='rounded-2xl']>div:not([class*='absolute']){position:relative;z-index:1}
+/* Pushed further into the corners by position (owner, 16 Dec: "avi v or cornor
+   jayega", right side most of all) so wide script headings stay fully clear. */
+body[data-invitation-design] img.theme-floral.left-0,body[data-premium] img.theme-floral.left-0{left:-62px;margin-left:0}
+body[data-invitation-design] img.theme-floral.right-0,body[data-premium] img.theme-floral.right-0{right:-118px;margin-right:0}
+body[data-invitation-design] img.theme-floral.top-0,body[data-premium] img.theme-floral.top-0{top:-34px;margin-top:0}
+body[data-invitation-design] img.theme-floral.bottom-0,body[data-premium] img.theme-floral.bottom-0{bottom:-28px;margin-bottom:0}
+body[data-invitation-design] img.theme-floral[class*='-left-2'],body[data-premium] img.theme-floral[class*='-left-2']{left:-66px;margin-left:0}
+body[data-invitation-design] img.theme-floral[class*='-right-2'],body[data-premium] img.theme-floral[class*='-right-2']{right:-122px;margin-right:0}
+body[data-invitation-design] img.theme-floral[class*='-bottom-2'],body[data-premium] img.theme-floral[class*='-bottom-2']{bottom:-32px;margin-bottom:0}
+body[data-invitation-design] img.theme-floral[class*='w-28'],body[data-premium] img.theme-floral[class*='w-28']{width:112px!important;height:auto!important;opacity:.9}
+body[data-invitation-design] main section>img.theme-floral,
+body[data-premium] main section>img.theme-floral{width:min(140px,25%)!important;height:auto!important}
+body[data-invitation-design] .theme-floral-bottom{width:clamp(180px,24vw,320px);left:-84px;bottom:-64px;opacity:.14}
+body[data-invitation-design] .theme-floral-bottom.theme-floral-right{left:auto;right:-104px}
+@media(max-width:600px){
+ body[data-invitation-design] main section>img.theme-floral,
+ body[data-premium] main section>img.theme-floral{width:min(84px,23%)!important}
+ body[data-invitation-design] img.theme-floral[class*='w-28'],
+ body[data-premium] img.theme-floral[class*='w-28']{width:82px!important}
+ body[data-invitation-design] .theme-floral-bottom{width:150px;left:-78px;bottom:-60px;opacity:.12}
+ body[data-invitation-design] .theme-floral-bottom.theme-floral-right{left:auto;right:-98px}
+}
+body[data-invitation-design] img.theme-floral:not(.theme-floral-bottom):not([class*='w-28']),
+body[data-premium] img.theme-floral:not(.theme-floral-bottom):not([class*='w-28']){width:min(140px,25%)!important;height:auto!important}
+@media(max-width:600px){
+ body[data-invitation-design] img.theme-floral:not(.theme-floral-bottom):not([class*='w-28']),
+ body[data-premium] img.theme-floral:not(.theme-floral-bottom):not([class*='w-28']){width:min(84px,23%)!important}
+ body[data-invitation-design] .theme-floral-bottom{width:150px;left:-78px;bottom:-60px}
+ body[data-invitation-design] .theme-floral-bottom.theme-floral-right{left:auto;right:-98px}
+}
+/* Lavender Vows stays EXACTLY as approved (owner, 16 Dec 2026: "Naya wala perfect
+   hai usko kuch v mat karna"). The fuller old-style corners above apply only to
+   the 13 older templates; these overrides restore Lavender's approved sizes. */
+body[data-invitation-design='lavender-vows'] img.theme-floral.left-0{left:0;margin-left:-20px}
+body[data-invitation-design='lavender-vows'] img.theme-floral.right-0{right:0}
+body[data-invitation-design='lavender-vows'] img.theme-floral.top-0{top:0}
+body[data-invitation-design='lavender-vows'] img.theme-floral.bottom-0{bottom:0}
+body[data-invitation-design='lavender-vows'] img.theme-floral[class*='-left-2']{left:-8px}
+body[data-invitation-design='lavender-vows'] img.theme-floral[class*='-right-2']{right:-8px}
+body[data-invitation-design='lavender-vows'] img.theme-floral[class*='-bottom-2']{bottom:-8px}
+body[data-invitation-design='lavender-vows'] img.theme-floral.right-0{margin-right:-20px}
+body[data-invitation-design='lavender-vows'] img.theme-floral.top-0{margin-top:-20px}
+body[data-invitation-design='lavender-vows'] img.theme-floral.bottom-0{margin-bottom:-20px}
+body[data-invitation-design='lavender-vows'] img.theme-floral[class*='-left-2']{margin-left:-24px}
+body[data-invitation-design='lavender-vows'] img.theme-floral[class*='-right-2']{margin-right:-24px}
+body[data-invitation-design='lavender-vows'] img.theme-floral[class*='-bottom-2']{margin-bottom:-24px}
+body[data-invitation-design='lavender-vows'] img.theme-floral[class*='w-28']{width:84px!important;height:auto!important;opacity:.85}
+body[data-invitation-design='lavender-vows'] main section>img.theme-floral{width:min(104px,19%)!important;height:auto!important}
+body[data-invitation-design='lavender-vows'] img.theme-floral:not(.theme-floral-bottom):not([class*='w-28']){width:min(104px,19%)!important;height:auto!important}
+body[data-invitation-design='lavender-vows'] .theme-floral-bottom{width:clamp(140px,20vw,260px);left:-62px;bottom:-52px;opacity:.12}
+body[data-invitation-design='lavender-vows'] .theme-floral-bottom.theme-floral-right{left:auto;right:-62px}
+@media(max-width:600px){
+ body[data-invitation-design='lavender-vows'] main section>img.theme-floral{width:min(62px,17%)!important}
+ body[data-invitation-design='lavender-vows'] img.theme-floral:not(.theme-floral-bottom):not([class*='w-28']){width:min(62px,17%)!important}
+ body[data-invitation-design='lavender-vows'] img.theme-floral[class*='w-28']{width:60px!important}
+ body[data-invitation-design='lavender-vows'] .theme-floral-bottom{width:112px;left:-66px;bottom:-58px;opacity:.1}
+ body[data-invitation-design='lavender-vows'] .theme-floral-bottom.theme-floral-right{left:auto;right:-66px}
 }
