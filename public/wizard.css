@@ -45,14 +45,14 @@ body.wz .editor.wz-editor{padding:0;border:0;min-width:0;max-width:none;width:au
 .wz-steps{margin:0 0 16px;min-width:0}
 body.wz .flow-steps{display:flex;flex-wrap:nowrap;gap:8px;margin:0;padding:2px 2px 8px;list-style:none;overflow-x:auto;scrollbar-width:thin;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
 body.wz .flow-steps li{flex:none;padding:0;border:0;background:none;scroll-snap-align:start}
-body.wz .flow-steps li button{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 14px 0 8px;border:1px solid var(--wz-line);border-radius:999px;background:#fff;color:var(--wz-muted);font:500 14px/1 var(--wz-sans);white-space:nowrap;cursor:pointer}
+body.wz .flow-steps li button{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 14px 0 8px;border:1px solid var(--wz-line);border-radius:999px;background:#fff;color:var(--wz-ink);font:600 14px/1 var(--wz-sans);white-space:nowrap;cursor:pointer}
 body.wz .flow-steps li button b{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--wz-ivory-deep);color:var(--wz-ink);font:700 13px/1 var(--wz-sans)}
 body.wz .flow-steps li button:hover:not(:disabled){border-color:var(--wz-maroon);color:var(--wz-maroon)}
 body.wz .flow-steps li.done button{color:var(--wz-ink)}
 body.wz .flow-steps li.done button b{background:var(--wz-ok);color:#fff}
 body.wz .flow-steps li button[aria-current=step]{border-color:var(--wz-maroon);background:var(--wz-maroon);color:#fff;font-weight:600}
 body.wz .flow-steps li button[aria-current=step] b{background:#fff;color:var(--wz-maroon)}
-body.wz .flow-steps li button:disabled{opacity:.6;cursor:not-allowed}
+body.wz .flow-steps li button:disabled{opacity:.85;cursor:not-allowed}
 body.wz.mode-owner .flow-steps{display:flex}
 
 /* The step card */
