@@ -380,7 +380,8 @@ export default function RSVPForm() {
             <p className="flex items-start gap-2 text-sm leading-relaxed text-bark-soft">
               <PinIcon size={16} className="mt-0.5 shrink-0 text-maroon" />
               <span>
-                {VENUE.name}, {VENUE.addressLines.join(", ")} — {VENUE.pin}
+                {[VENUE.name, ...VENUE.addressLines].filter(Boolean).join(", ") +
+                  (VENUE.pin ? ` — ${VENUE.pin}` : "")}
               </span>
             </p>
           </aside>

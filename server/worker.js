@@ -493,8 +493,22 @@ async function handleRequest(request,env){
  if(path==='/boss'||path==='/boss/')return env.ASSETS.fetch(new Request(new URL('/admin.html',url),request));
  if(path==='/admin'||path==='/admin/'||path==='/admin.html')return new Response('Not found.',{status:404,headers:{'Content-Type':'text/plain; charset=utf-8','X-EW-Origin':EW_ORIGIN}});
  if(!path.startsWith('/api/')){
-  if(!/\.[a-zA-Z0-9]+$/.test(path))return env.ASSETS.fetch(new Request(new URL(path.replace(/\/+$/,'')+'.html',url),request));
-  return env.ASSETS.fetch(request);
+  const assetRes=!/[.][a-zA-Z0-9]+$/.test(path)
+   ?await env.ASSETS.fetch(new Request(new URL(path.replace(/\/+$/,'')+'.html',url),request))
+   :await env.ASSETS.fetch(request);
+  /* Branded 404 for page-like addresses only (no extension, or .html):
+     a missing stylesheet/script/image keeps the plain asset 404 so nothing
+     that fetches files ever receives an HTML page instead. The /admin
+     paths above keep their plain 404 on purpose. no-store so a short link
+     created later is never masked by a cached error page. */
+  const pageLike=!/[.][a-zA-Z0-9]+$/.test(path)||/[.]html$/i.test(path);
+  if((assetRes.status===404||path==='/404'||path==='/404.html')&&pageLike&&(request.method==='GET'||request.method==='HEAD')){
+   try{
+    const nf=await env.ASSETS.fetch(new Request(new URL('/404.html',url),request));
+    if(nf.ok)return new Response(request.method==='HEAD'?null:nf.body,{status:404,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-EW-Origin':EW_ORIGIN}});
+   }catch{}
+  }
+  return assetRes;
  }
  try{
  if(path.startsWith('/api/invitations/')&&request.method==='GET'){

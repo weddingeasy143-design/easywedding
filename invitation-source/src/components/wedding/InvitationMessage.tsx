@@ -27,7 +27,7 @@ export default function InvitationMessage() {
         {guestName && (
           <Reveal delay={0.05}>
             <p className={`mx-auto -mt-2 mb-6 max-w-xl text-center font-display italic text-[#C0392B] px-4 ${guestName.length > 20 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl"}`}>
-              Dear {guestName},
+              {`Dear ${guestName},`}
             </p>
           </Reveal>
         )}

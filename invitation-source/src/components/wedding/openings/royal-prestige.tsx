@@ -289,7 +289,7 @@ export function Reveal({ onReveal }: { onReveal: () => void }) {
             }
             transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
           >
-            {ORDERED_COUPLE[0].name} &amp; {ORDERED_COUPLE[1].name}
+            {`${ORDERED_COUPLE[0].name} & ${ORDERED_COUPLE[1].name}`}
           </motion.p>
         </div>
       </div>

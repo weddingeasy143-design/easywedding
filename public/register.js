@@ -13,7 +13,7 @@
 
   function post(path,body,fallback){return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||fallback||'Something went wrong. Please try again.');return d;});});}
   function loadScript(src,global){return new Promise(function(res,rej){if(window[global]){res();return;}var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=function(){rej(new Error('The payment window could not be loaded. Please check your connection and try again.'));};document.head.append(s);});}
-  function setError(msg){$('#rg-error').textContent=msg||'';}
+  function setError(msg){msg=msg||'';['#rg-error','#rg-error-details','#rg-error-pay'].forEach(function(s){var el=$(s);if(!el)return;el.textContent=msg;if(el.id!=='rg-error')el.hidden=!msg;});if(msg){/* the error also sits right above the button the customer just pressed — bring that copy into view so it cannot be missed at the top of the card */var vis=$('#step-pay').hidden?$('#rg-error-details'):$('#rg-error-pay');if(vis&&vis.offsetParent!==null){try{vis.scrollIntoView({block:'center',behavior:'smooth'});}catch(e){}}}}
   function setNotice(msg){var n=$('#rg-notice');n.textContent=msg||'';n.hidden=!msg;return n;}
   function setBusy(on){state.busy=on;$('#rg-pay').disabled=on;}
   function cardName(id){var c=document.querySelector('.rg-card[data-design="'+id+'"] strong');return c?c.textContent:id;}

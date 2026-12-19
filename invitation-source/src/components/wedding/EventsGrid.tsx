@@ -182,7 +182,9 @@ export default function EventsGrid() {
         <Reveal delay={0.1}>
           <p className="mt-6 flex items-center justify-center gap-2 text-center text-sm text-bark-soft">
             <PinIcon size={16} className="text-gold-deep" />
-            All celebrations at {(window as any).__easyWedding.config.venue}, {(window as any).__easyWedding.config.city}
+            <span>
+              {`All celebrations at ${[(window as any).__easyWedding.config.venue, (window as any).__easyWedding.config.city].filter(Boolean).join(", ")}`}
+            </span>
           </p>
         </Reveal>
       </div>

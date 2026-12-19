@@ -29,7 +29,9 @@
     var qs = new URLSearchParams(); if (cat) qs.set('category', cat); if (city) qs.set('city', city);
     var d = await api('/api/vendors' + (qs.toString() ? '?' + qs : ''));
     $('#vendor-grid').innerHTML = (d.vendors || []).map(vendorCard).join('');
-    $('#vendor-empty').hidden = (d.vendors || []).length > 0;
+    var none = !(d.vendors || []).length;
+    $('#vendor-empty').hidden = !none;
+    if (none) { var filtered = !!(cat || city); $('#vendor-empty-title').textContent = filtered ? 'No vendors match your search yet' : 'Vendors are joining soon'; $('#vendor-empty-text').textContent = filtered ? 'Try a different category or city — or tell us what you need on WhatsApp and we will help you find one.' : 'We are inviting photographers, makeup artists, decorators, caterers and more to list here. Every vendor is reviewed by our team before they appear, so this page will only ever show vendors we have checked.'; }
   }
   function statusBadge(s) { return '<span class="fx-badge ' + (s === 'confirmed' || s === 'completed' ? 'approved' : s === 'cancelled' ? 'rejected' : 'pending') + '">' + esc(s[0].toUpperCase() + s.slice(1)) + '</span>'; }
   async function loadMyBookings() {
@@ -107,6 +109,6 @@
     if (q.get('category')) $('#f-category').value = q.get('category');
     $('#filter-form').addEventListener('submit', function (e) { e.preventDefault(); loadDirectory().catch(function (err) { alert(err.message); }); });
     if (q.get('v')) loadProfile(q.get('v'));
-    else { loadDirectory().catch(function () {}); loadMyBookings(); }
+    else { loadDirectory().catch(function () { $('#vendor-empty').hidden = false; }); loadMyBookings(); }
   })();
 })();

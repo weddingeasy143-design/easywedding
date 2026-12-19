@@ -70,31 +70,38 @@ export function applyPricing(doc, pricing) {
   let anyLaunch = false;
   pricing.designs.forEach((row) => {
     if (!row || typeof row.id !== 'string') return;
-    const card = doc.querySelector('[data-design="' + row.id.replace(/["\\]/g, '') + '"]');
+    /* Every surface carrying this design: the catalogue card, a design
+       page's own price line and its "more designs" cards. All of them
+       follow the API row — current is launch-aware on the server
+       (launch price only while launchActive, else regular). */
+    const cards = [...doc.querySelectorAll('[data-design="' + row.id.replace(/["\\]/g, '') + '"]')];
     /* The owner's "Show on site" switch (Designs & prices in /boss): a hidden
        design's card leaves the catalogue and the offer maths. The
        data-owner-hidden marker lets the catalogue search honour the same
        switch — it must never bring a hidden card back. */
     if (row.visible === false) {
-      if (card) { card.hidden = true; card.setAttribute('data-owner-hidden', '1'); }
+      cards.forEach((card) => { card.hidden = true; card.setAttribute('data-owner-hidden', '1'); });
       return;
     }
-    if (card && card.hasAttribute('data-owner-hidden')) { card.hidden = false; card.removeAttribute('data-owner-hidden'); }
+    cards.forEach((card) => {
+      if (card.hasAttribute('data-owner-hidden')) { card.hidden = false; card.removeAttribute('data-owner-hidden'); }
+    });
     if (!(row.current > 0)) return;
     if (row.id !== 'ALL') {
       if (!lowest || row.current < lowest) lowest = row.current;
       if (row.launchActive) anyLaunch = true;
     }
-    if (!card) return;
     const off = percentOff(row.regular, row.current);
-    const set = (selector, text, show = true) => card.querySelectorAll(selector).forEach((el) => {
-      el.textContent = text;
-      el.hidden = !show;
+    cards.forEach((card) => {
+      const set = (selector, text, show = true) => card.querySelectorAll(selector).forEach((el) => {
+        el.textContent = text;
+        el.hidden = !show;
+      });
+      set('[data-price-now]', rupees(row.current));
+      set('[data-buy-price]', rupees(row.current));
+      set('[data-price-was]', rupees(row.regular), off > 0);
+      set('[data-off]', off + '% off', off > 0);
     });
-    set('[data-price-now]', rupees(row.current));
-    set('[data-buy-price]', rupees(row.current));
-    set('[data-price-was]', rupees(row.regular), off > 0);
-    set('[data-off]', off + '% off', off > 0);
   });
   if (lowest) {
     doc.querySelectorAll('[data-offer-from]').forEach((el) => { el.textContent = rupees(lowest); });

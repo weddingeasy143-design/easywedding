@@ -297,7 +297,14 @@ export const VENUE = {
   name: venueName,
   addressLines: venueAddressLines,
   pin: venuePin,
-  full: `${venueName}, ${venueAddressLines.join(", ")} - ${venuePin}`,
+  /* One joined string, pin only when there is one: an empty pin must not
+     leave a trailing dash ("Bokaro, Jharkhand -"), and a part that already
+     ends in a comma must not double it. */
+  full:
+    [venueName, ...venueAddressLines]
+      .map((part) => part.trim().replace(/,+$/, ""))
+      .filter(Boolean)
+      .join(", ") + (venuePin.trim() ? ` - ${venuePin.trim()}` : ""),
   mapUrl: venueMapUrl,
   photo: venuePhoto,
 };

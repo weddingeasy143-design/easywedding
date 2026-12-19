@@ -143,7 +143,7 @@ export default function Hero() {
 
             {guestName && (
               <p className={`mt-5 font-script text-[#C0392B] ${guestName.length > 20 ? "text-3xl sm:text-4xl" : "text-4xl sm:text-5xl"} leading-tight px-4`}>
-                Dear {guestName},
+                {`Dear ${guestName},`}
               </p>
             )}
             <h2 className="mt-5 font-display text-2xl font-semibold uppercase tracking-[0.3em] text-maroon sm:text-3xl lg:text-4xl">
@@ -199,9 +199,11 @@ export default function Hero() {
             <p className="mt-3 flex items-start justify-center gap-2 font-display text-sm leading-relaxed text-bark sm:text-base">
               <PinIcon size={18} className="mt-0.5 shrink-0 text-maroon" />
               <span>
-                {VENUE.name}, {VENUE.addressLines[0]}
+                {[VENUE.name, VENUE.addressLines[0]].filter(Boolean).join(", ")}
                 <br />
-                {VENUE.addressLines.slice(1).join(", ")} — {VENUE.pin}
+                {[VENUE.addressLines.slice(1).filter(Boolean).join(", "), VENUE.pin]
+                  .filter(Boolean)
+                  .join(" — ")}
               </span>
             </p>
 

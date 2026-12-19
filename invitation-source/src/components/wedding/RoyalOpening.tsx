@@ -224,7 +224,7 @@ export default function RoyalOpening({ onOpen }: { onOpen: () => void }) {
                 variants={line}
                 className={`mt-3 lg:mt-2 font-script text-[#C0392B] ${guestName.length > 20 ? "text-3xl sm:text-4xl" : "text-4xl sm:text-5xl lg:text-3xl"} leading-tight px-4`}
               >
-                Dear {guestName},
+                {`Dear ${guestName},`}
               </motion.p>
             )}
             <motion.p
@@ -286,9 +286,9 @@ export default function RoyalOpening({ onOpen }: { onOpen: () => void }) {
             >
               <PinIcon size={15} className="mt-0.5 shrink-0 text-[#8d1730]" />
               <span>
-                {VENUE.name}, {VENUE.addressLines[0]}
+                {[VENUE.name, VENUE.addressLines[0]].filter(Boolean).join(", ")}
                 <br />
-                {VENUE.addressLines[1]} — {VENUE.pin}
+                {[VENUE.addressLines[1], VENUE.pin].filter(Boolean).join(" — ")}
               </span>
             </motion.p>
 
