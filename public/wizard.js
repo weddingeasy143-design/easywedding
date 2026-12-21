@@ -16,11 +16,15 @@ export const percentOff = (regular, current) =>
 
 /* The launch prices printed on the catalogue: used until /api/pricing answers, or if it never does. */
 export const FALLBACK_PRICES = {'premium-original': {regular: 69900, current: 69900}, 'lavender-vows': {regular: 49900, current: 1100}, 'ivory-arch': {regular: 49900, current: 1100}, garden: {regular: 49900, current: 1100}, sangeet: {regular: 49900, current: 1100}, reception: {regular: 49900, current: 1100}, 'blush-mehraab': {regular: 49900, current: 1100}, ALL: {regular: 149900, current: 119900}, default: {regular: 69900, current: 1100}};
-export function priceRow(pricing, id) {
+/* Offer timer default (owner can move it in /boss; /api/pricing then
+   corrects this fallback): the launch offer ends 25 Dec 2026, 23:59 IST,
+   so after that the printed fallback must show regular prices, not ₹11. */
+export const OFFER_ENDS_DEFAULT = Date.parse('2026-12-25T18:29:00.000Z');
+export function priceRow(pricing, id, now = Date.now()) {
   const row = pricing && Array.isArray(pricing.designs) ? pricing.designs.find((x) => x && x.id === id && x.current > 0) : null;
   if (row) return {regular: row.regular > 0 ? row.regular : row.current, current: row.current, live: true};
   const f = FALLBACK_PRICES[id] || FALLBACK_PRICES.default;
-  return {regular: f.regular, current: f.current, live: false};
+  return {regular: f.regular, current: now > OFFER_ENDS_DEFAULT ? f.regular : f.current, live: false};
 }
 /* {now:'₹599', was:'₹699', off:'14% off'} — was/off are empty when there is no discount. */
 export function priceChip(row) {

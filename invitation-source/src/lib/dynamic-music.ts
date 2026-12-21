@@ -190,6 +190,7 @@ class DeckPlayer {
   private trimStart = 0;
   private trimEnd = 0; // 0 = play till the end
   private trimLoop = true;
+  private loopTransition = false;
 
   private makeDeck(): HTMLAudioElement {
     const el = new Audio();
@@ -203,24 +204,29 @@ class DeckPlayer {
         this.currentUrl = null;
       }
     });
-    // Trim guard: keep playback inside [trimStart, trimEnd].
+    // Continuous loop (owner's rule, 2026-12-20): the music never stops
+    // while the guest is watching — it loops seamlessly with a short
+    // crossfade into the standby deck just before the track ends, so
+    // there is no stop-then-play gap. Replay resets and starts afresh.
     el.addEventListener("timeupdate", () => {
       if (this.decks[this.activeIdx] !== el) return;
-      const te = this.trimEnd;
-      if (te > 0 && el.currentTime >= te) {
-        if (this.trimLoop) {
-          try {
-            el.currentTime = this.trimStart;
-          } catch {
-            /* noop */
-          }
-        } else {
-          try {
-            el.pause();
-          } catch {
-            /* noop */
-          }
-        }
+      if (el.paused || this.loopTransition || !this.currentUrl) return;
+      const dur = el.duration;
+      if (!dur || !Number.isFinite(dur)) return;
+      const endPoint = this.trimEnd > 0 ? Math.min(this.trimEnd, dur) : dur;
+      if (endPoint - el.currentTime <= 1.1) void this.loopCrossfade(el);
+    });
+    // Safety net: if the track still ends (short file, seek, browser
+    // quirk), restart it at once from the trim start — never silence.
+    el.addEventListener("ended", () => {
+      if (this.decks[this.activeIdx] !== el || !this.currentUrl) return;
+      if (this.loopTransition) return;
+      try {
+        el.currentTime = this.trimStart;
+        const pr = el.play();
+        if (pr && typeof pr.catch === "function") pr.catch(() => {});
+      } catch {
+        /* noop */
       }
     });
     this.decks.push(el);
@@ -236,14 +242,64 @@ class DeckPlayer {
     return other ?? this.makeDeck();
   }
 
-  /** Configure trim for the incoming zone. Manual looping when trimmed. */
+  /** Configure trim for the incoming zone. Looping is always on
+   *  (owner's rule): handled by the seamless crossfade loop, so the
+   *  native loop attribute stays off to avoid a stop-then-play gap. */
   private applyTrim(zone: ResolvedZone, el: HTMLAudioElement) {
     this.trimStart = Math.max(0, zone.trimStart);
     this.trimEnd = Math.max(0, zone.trimEnd);
-    this.trimLoop = zone.loop;
-    // With a trim, loop manually inside the slice (native loop would
-    // restart the whole file). Without trim, native loop is fine.
-    el.loop = this.trimEnd > 0 ? false : zone.loop;
+    this.trimLoop = true;
+    el.loop = false;
+  }
+
+  /** Seamless loop: crossfade the same track into the standby deck
+   *  just before it ends, then swap decks. No gap, no restart click. */
+  private async loopCrossfade(active: HTMLAudioElement): Promise<void> {
+    if (this.loopTransition || !this.currentUrl) return;
+    this.loopTransition = true;
+    const url = this.currentUrl;
+    const next = this.standby();
+    try {
+      if (next.src !== url) next.src = url;
+      next.loop = false;
+      next.volume = 0;
+      try {
+        next.currentTime = this.trimStart;
+      } catch {
+        /* metadata not ready — starts from 0 */
+      }
+      await next.play();
+    } catch {
+      this.loopTransition = false;
+      return; // ended-handler safety net will restart the active deck
+    }
+    if (this.currentUrl !== url || this.decks[this.activeIdx] !== active) {
+      // Zone changed or reset mid-transition — drop the loop deck.
+      try {
+        next.pause();
+      } catch {
+        /* noop */
+      }
+      this.loopTransition = false;
+      return;
+    }
+    const targetVol = this.ducked
+      ? this.currentVolume * DUCK_LEVEL
+      : this.currentVolume;
+    await Promise.all([
+      this.fade(active, 0, 1000).then(() => {
+        try {
+          active.pause();
+        } catch {
+          /* noop */
+        }
+      }),
+      this.fade(next, targetVol, 1000),
+    ]);
+    if (this.currentUrl === url && this.decks.includes(next)) {
+      this.activeIdx = this.decks.indexOf(next);
+    }
+    this.loopTransition = false;
   }
 
   private seekToTrimStart(zone: ResolvedZone, el: HTMLAudioElement) {
@@ -393,6 +449,7 @@ class DeckPlayer {
   }
 
   pauseAll() {
+    this.loopTransition = false;
     for (const [, t] of this.fadeTimers) clearInterval(t);
     this.fadeTimers.clear();
     for (const d of this.decks) {
@@ -433,6 +490,7 @@ class DeckPlayer {
     this.trimStart = 0;
     this.trimEnd = 0;
     this.trimLoop = true;
+    this.loopTransition = false;
   }
 }
 

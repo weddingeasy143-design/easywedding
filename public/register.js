@@ -1,4 +1,4 @@
-/* Easy Wedding — register: pick a design, add your details, pay. The account is created only after payment succeeds. */
+/* Easy Wedding — register: pick a design, create the account first, then pay. Until payment succeeds the invitation stays in preview, saved in the account. */
 (function(){
   /* A gateway return that the studio started (add-on or publish payment) belongs to the studio's own return handler. */
   var returning=/[?&](order_id|payment)=[^&]/.test(location.search),studioFlag=false;
@@ -99,27 +99,40 @@
   /* editing the box discards an applied coupon, so the price can never disagree with what is typed */
   $('#rg-coupon').addEventListener('input',function(){state.coupon=null;$('#rg-coupon-msg').textContent='';});
   $('#rg-coupon').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('#rg-coupon-apply').click();}});
+  /* Account before payment: Continue creates the account (or signs in an
+     existing one with the same password), and only then does the payment
+     step open by itself. No account, no payment. */
+  function ensureAccount(d){
+    if(state.user)return Promise.resolve(state.user);
+    var post2=function(path,body){return post(path,body,'Your account could not be created. Please try again.');};
+    return post2('/api/auth/signup',{name:d.name,email:d.email,password:d.password,phone:d.phone})
+      .catch(function(e){
+        if(!/already exists|already registered/i.test(e.message||''))throw e;
+        return post2('/api/auth/login',{email:d.email,password:d.password})
+          .catch(function(){throw new Error('This email is already registered, but that password did not match. Please log in with your account password, then payment will open.');});
+      })
+      .then(function(data){state.user=data.user;applySignedIn(data.user);return refreshAuth().then(function(){return state.user;});});
+  }
   $('#rg-form').addEventListener('submit',function(e){
     e.preventDefault();setError('');
     if(!state.design){showStep('design');return;}
-    if(!readDetails())return;
-    loadPricing().then(function(){renderPay();showStep('pay');}).catch(function(x){setError(x.message);});
+    var d=readDetails();if(!d)return;
+    setNotice(state.user?'':'Creating your account…');
+    ensureAccount(d).then(function(){
+      setNotice('Account ready ✓ Payment is the last step — your invitation stays in preview until payment succeeds.');
+      return loadPricing();
+    }).then(function(){renderPay();showStep('pay');}).catch(function(x){setNotice('');setError(x.message);});
   });
 
   /* ---- step 3: pay ---- */
   function done(){location.replace('/dashboard');}
   function verify(body){return post('/api/checkout/verify',body,'Payment verification failed.');}
   function refreshAuth(){try{return Promise.resolve(window.EWAuth&&window.EWAuth.refresh?window.EWAuth.refresh():null).catch(function(){});}catch(e){return Promise.resolve();}}
-  function checkout(d,gateway,withSignup){
+  function checkout(d,gateway){
+    if(!state.user)throw new Error('Please create your account first — payment opens after that.');
     var body={designId:state.design,gateway:gateway,phone:d.phone};
     if(state.coupon)body.coupon=state.coupon.code;
-    if(withSignup)body.signup={name:d.name,email:d.email,password:d.password};
     return post('/api/checkout',body,'Payment could not be started.').then(function(data){
-      if(data.relogin){
-        /* an earlier unpaid account was recognised and signed in: carry on as that account */
-        if(!withSignup)throw new Error('Please log in to your account and try again.');
-        return refreshAuth().then(function(){return checkout(d,gateway,false);});
-      }
       return openGateway(data,d.phone);
     });
   }
@@ -156,7 +169,7 @@
     var picked=document.querySelector('#rg-gateways input:checked'),gateway=picked&&picked.value;
     if(!gateway){setError('Please choose how you would like to pay.');return;}
     setBusy(true);
-    checkout(d,gateway,!state.user).catch(function(e){setError(e.message);setBusy(false);});
+    checkout(d,gateway).catch(function(e){setError(e.message);setBusy(false);});
   });
 
   /* coming back from a gateway (or the browser's back button) must not leave Pay stuck on "busy" */

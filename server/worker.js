@@ -35,6 +35,11 @@ async function clearLoginFails(env,email){try{const h=(await sha256hex(String(em
    sessions of the same kind, so a stolen old cookie dies the moment the
    real owner signs in again. */
 async function rotateSessions(env,userId,kind){if(!userId)return;try{await db(env).prepare('DELETE FROM sessions WHERE user_id=? AND kind=?').bind(userId,kind).run();}catch{}}
+let userPhoneReady=false;
+async function ensureUserPhoneColumn(env){
+ if(userPhoneReady||!env.DB)return;userPhoneReady=true;
+ try{await env.DB.prepare('ALTER TABLE users ADD COLUMN phone_hash TEXT').run();}catch(e){/* column already there */}
+}
 let auditReady=false;
 async function audit(env,admin,action,target='',detail=''){
  try{
@@ -55,6 +60,25 @@ async function sendMail(env,{to,subject,text}){
 }
 async function siteSetting(env,key){try{const r=await db(env).prepare('SELECT value FROM site_settings WHERE key=?').bind(key).first();return r?.value??null;}catch{return null;}}
 async function setSiteSetting(env,key,value){await db(env).prepare('INSERT INTO site_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key,String(value)).run();}
+/* Offer timer (owner order, 20 Dec 2026): the launch offer can carry an
+   end date/time set by the owner in /boss (Launch offer card), stored in
+   site_settings 'offer_ends_at' as an ISO instant. Once that moment
+   passes, every design and the Pass sell at their regular price again —
+   automatically, whatever the launch ticks / Grand Opening switch say.
+   The DB ticks are NOT changed, so the owner can run a fresh offer later
+   by moving the date (or clearing it for an offer with no timer).
+   No saved value yet = the current offer ends 25 Dec 2026, 23:59 IST,
+   so original prices return on 26 Dec without opening admin. A saved
+   empty value = no timer (offer runs until switched off by hand). */
+const OFFER_ENDS_DEFAULT='2026-12-25T18:29:00.000Z'; /* 25 Dec 2026 23:59 IST */
+async function offerEndsAt(env){const raw=await siteSetting(env,'offer_ends_at');if(raw===null)return Date.parse(OFFER_ENDS_DEFAULT);if(!String(raw).trim())return null;const t=Date.parse(raw);return Number.isFinite(t)?t:null;}
+const offerLiveAt=(endsAt,now=Date.now())=>endsAt===null||now<=endsAt;
+/* The one pricing rule, shared by /api/pricing, coupon check and checkout:
+   launch price only while the design's offer tick is on AND the timer
+   (if any) has not run out. */
+const launchOn=(row,endsAt,now=Date.now())=>!!row.launch_active&&offerLiveAt(endsAt,now);
+const priceAmount=(row,endsAt,now=Date.now())=>launchOn(row,endsAt,now)?row.launch_paise:row.regular_paise;
+
 /* Design order — set by the owner in /boss (Designs & prices, up/down
    arrows), stored in site_settings like the banner/tracking settings.
    No saved order (or a broken one) = the default catalogue order:
@@ -157,7 +181,9 @@ async function hasEntitlement(env,userId,designId){const list=await entitledDesi
 async function completeOrder(env,order,paymentId){
  if(!order||order.status==='paid')return;
  const now=new Date().toISOString();let userId=order.user_id;
- // Guest checkout: the account is created only now that the payment has succeeded.
+ // Legacy only: orders started before the account-first flow (20 Dec 2026)
+ // still complete into an account if their payment arrives by webhook.
+ // New checkout cannot start without an account, so no new pending orders exist.
  if(String(userId).startsWith('pending-')&&order.signup_hash&&order.signup_email){
   await db(env).prepare('INSERT OR IGNORE INTO users(id,email,name,password_hash,created_at) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),order.signup_email,order.signup_name||'Customer',order.signup_hash,now).run();
   userId=(await db(env).prepare('SELECT id FROM users WHERE email=?').bind(order.signup_email).first()).id;
@@ -688,15 +714,16 @@ async function handleRequest(request,env){
   const input=await body(request,2000);
   const price=await db(env).prepare('SELECT * FROM prices WHERE design_id=?').bind(typeof input?.designId==='string'?input.designId:'').first();
   if(!price)fail('Choose a design first.');
-  const amount=price.launch_active?price.launch_paise:price.regular_paise;
+  const amount=priceAmount(price,await offerEndsAt(env));
   const c=await couponFor(env,input?.code,amount);if(!c)fail('Enter a coupon code.');
   return json({code:c.code,discount:c.discount,final:c.final,current:amount});
  }
  if(path==='/api/pricing'&&request.method==='GET'){
   const rows=await db(env).prepare('SELECT design_id,regular_paise,launch_paise,launch_active,visible FROM prices ORDER BY regular_paise DESC').all();
   const ready=[];for(const g of GATEWAYS)if(usable(await gatewayRow(env,g).catch(()=>null)))ready.push(g);
-  const mapped=(rows.results||[]).map(r=>({id:r.design_id,regular:r.regular_paise,launch:r.launch_paise,current:r.launch_active?r.launch_paise:r.regular_paise,launchActive:!!r.launch_active,visible:r.visible!==0}));
-  return json({designs:mapped.filter(x=>!x.id.startsWith('addon-')),addons:mapped.filter(x=>x.id.startsWith('addon-')),gateways:ready,order:await designOrder(env),badges:await designBadges(env)});
+  const endsAt=await offerEndsAt(env);
+  const mapped=(rows.results||[]).map(r=>({id:r.design_id,regular:r.regular_paise,launch:r.launch_paise,current:priceAmount(r,endsAt),launchActive:launchOn(r,endsAt),visible:r.visible!==0}));
+  return json({designs:mapped.filter(x=>!x.id.startsWith('addon-')),addons:mapped.filter(x=>x.id.startsWith('addon-')),gateways:ready,order:await designOrder(env),badges:await designBadges(env),offerEndsAt:endsAt===null?null:new Date(endsAt).toISOString(),offerLive:offerLiveAt(endsAt)});
  }
  /* The catalogue itself — design/add-on names, styles and artwork (server/catalog.js
     is the one source for web + app). Prices stay on /api/pricing. */
@@ -714,14 +741,14 @@ async function handleRequest(request,env){
    const secret=extra['webhook_'+'secret'];if(!secret)fail('Webhook is not configured.',503);
    if(!safeEq(await hmacHex(secret,raw),request.headers.get('x-razorpay-signature')||''))fail('Invalid signature.',400);
    const event=JSON.parse(raw);const entity=event?.payload?.payment?.entity;
-   if(entity?.order_id&&(event.event==='payment.captured'||event.event==='order.paid')){const order=await db(env).prepare('SELECT * FROM orders WHERE gateway_order_id=?').bind(entity.order_id).first();if(order)await completeOrder(env,order,entity.id);}
+   if(entity?.order_id&&(event.event==='payment.captured'||event.event==='order.paid')){const order=await db(env).prepare('SELECT * FROM orders WHERE gateway_order_id=?').bind(entity.order_id).first();if(order&&Number(entity.amount)===Number(order.amount_paise))await completeOrder(env,order,entity.id);}
    return json({ok:true});
   }
   if(g==='cashfree'){
    const ts=request.headers.get('x-webhook-timestamp')||'';
    if(!safeEq(await hmacB64(cfg.key_secret,ts+raw),request.headers.get('x-webhook-signature')||''))fail('Invalid signature.',400);
    const event=JSON.parse(raw);
-   if(event?.type==='PAYMENT_SUCCESS_WEBHOOK'){const order=await db(env).prepare('SELECT * FROM orders WHERE id=?').bind(event?.data?.order?.order_id||'').first();if(order)await completeOrder(env,order,event?.data?.payment?.cf_payment_id);}
+   if(event?.type==='PAYMENT_SUCCESS_WEBHOOK'){const order=await db(env).prepare('SELECT * FROM orders WHERE id=?').bind(event?.data?.order?.order_id||'').first();const paidPaise=Math.round(Number(event?.data?.payment?.payment_amount)*100);if(order&&paidPaise===Number(order.amount_paise))await completeOrder(env,order,event?.data?.payment?.cf_payment_id);}
    return json({ok:true});
   }
   if(g==='phonepe'){
@@ -730,7 +757,7 @@ async function handleRequest(request,env){
    const event=JSON.parse(raw);let merchantOrderId=null,state=null,payId=null;
    if(event?.response){try{const decoded=JSON.parse(atob(event.response));merchantOrderId=decoded?.data?.merchantOrderId;state=decoded?.code==='PAYMENT_SUCCESS'?'COMPLETED':decoded?.code;payId=decoded?.data?.transactionId;}catch{}}
    else if(event?.payload){merchantOrderId=event.payload.merchantOrderId;state=event.payload.state;payId=event.payload.paymentDetails?.[0]?.transactionId;}
-   if(merchantOrderId&&state==='COMPLETED'){const order=await db(env).prepare('SELECT * FROM orders WHERE id=?').bind(merchantOrderId).first();if(order)await completeOrder(env,order,payId);}
+   if(merchantOrderId&&state==='COMPLETED'){const order=await db(env).prepare('SELECT * FROM orders WHERE id=?').bind(merchantOrderId).first();const paidPaise=Number(event?.payload?.amount??event?.payload?.paymentDetails?.[0]?.amount);if(order&&(!Number.isFinite(paidPaise)||paidPaise===Number(order.amount_paise)))await completeOrder(env,order,payId);}
    return json({ok:true});
   }
  }
@@ -741,7 +768,7 @@ async function handleRequest(request,env){
   let ok=false,oid='';
   if(cfg){const udfs=[];for(let i=10;i>=1;i--)udfs.push(get('udf'+i));
    const calc=await sha512hex([cfg.key_secret,get('status'),...udfs,get('email'),get('firstname'),get('productinfo'),get('amount'),get('txnid'),cfg.key_id].join('|'));
-   if(safeEq(calc,get('hash'))&&get('status')==='success'){const order=await db(env).prepare('SELECT * FROM orders WHERE id=?').bind(get('txnid')).first();if(order){await completeOrder(env,order,get('mihpayid'));ok=true;oid=order.id;}}
+   if(safeEq(calc,get('hash'))&&get('status')==='success'){const order=await db(env).prepare('SELECT * FROM orders WHERE id=?').bind(get('txnid')).first();if(order&&Math.round(Number(get('amount'))*100)===Number(order.amount_paise)){await completeOrder(env,order,get('mihpayid'));ok=true;oid=order.id;}}
   }
   return new Response(null,{status:302,headers:{'Location':'/register?payment='+(ok?'success':'failed')+(oid?'&order_id='+oid:'')}});
  }
@@ -754,7 +781,7 @@ async function handleRequest(request,env){
   let ok=false,oid='';
   if(cfg){const udfs=[];for(let i=10;i>=1;i--)udfs.push(get('udf'+i));
    const calc=await sha512hex([cfg.key_secret,get('status'),...udfs,get('email'),get('firstname'),get('productinfo'),get('amount'),get('txnid'),cfg.key_id].join('|'));
-   if(safeEq(calc,get('hash'))&&get('status')==='success'){const order=await db(env).prepare('SELECT * FROM orders WHERE id=? AND design_id=?').bind(get('txnid'),'album-storage').first();if(order){await completeOrder(env,order,get('mihpayid'));ok=true;oid=order.id;}}
+   if(safeEq(calc,get('hash'))&&get('status')==='success'){const order=await db(env).prepare('SELECT * FROM orders WHERE id=? AND design_id=?').bind(get('txnid'),'album-storage').first();if(order&&Math.round(Number(get('amount'))*100)===Number(order.amount_paise)){await completeOrder(env,order,get('mihpayid'));ok=true;oid=order.id;}}
   }
   return new Response(null,{status:302,headers:{'Location':'/albums?payment='+(ok?'success':'failed')+(oid?'&order_id='+oid:'')}});
  }
@@ -961,7 +988,10 @@ async function handleRequest(request,env){
   // With ADMIN_PASSWORD set, the owner email can only be created by logging in with the secret (nobody can register it first).
   if(env.ADMIN_EMAIL&&env.ADMIN_PASSWORD&&email===String(env.ADMIN_EMAIL).trim().toLowerCase())fail('An account with this email already exists. Please log in instead.',409);
   const id=crypto.randomUUID();
-  await db(env).prepare('INSERT INTO users(id,email,name,password_hash,created_at) VALUES(?,?,?,?,?)').bind(id,email,name,await makePasswordRecord(password),new Date().toISOString()).run();
+  await ensureUserPhoneColumn(env);
+  const phoneIn=typeof input?.phone==='string'?input.phone.replace(/\D/g,'').slice(-10):'';
+  const phoneHash=/^[6-9]\d{9}$/.test(phoneIn)?await sha256hex(email+':'+phoneIn):null;
+  await db(env).prepare('INSERT INTO users(id,email,name,password_hash,created_at,phone_hash) VALUES(?,?,?,?,?,?)').bind(id,email,name,await makePasswordRecord(password),new Date().toISOString(),phoneHash).run();
   return json({user:{id,email,name,admin:email===(await adminEmail(env))}},201,{'Set-Cookie':sessionCookie(await startSession(env,id),SESSION_COOKIE_AGE)});
  }
  if(path==='/api/auth/login'&&request.method==='POST'){
@@ -1025,18 +1055,22 @@ async function handleRequest(request,env){
   return json({user:{id:owner.id,email:owner.email,name:owner.name,admin:true}},200,{'Set-Cookie':adminCookie(await startSession(env,owner.id,'admin'),SESSION_COOKIE_AGE)});
  }
 
- // Forgot password: the email AND the mobile number used when paying must match; then the customer sets a new password.
+ // Forgot password: the email AND the mobile number on the account must match
+ // (saved at sign-up, so even an unpaid account can recover); a paid order's
+ // mobile also matches for older accounts. Then a new password is set.
  if((path==='/api/auth/forgot'||path==='/api/auth/reset')&&request.method==='POST'){
   await rateHit(env,'forgot',request,15,600);
   if(request.headers.get('Origin')!==url.origin)fail('This request must come from your wedding workspace.',403);
   const input=await body(request,4000);
   const email=typeof input?.email==='string'?input.email.trim().toLowerCase():'',phone=typeof input?.phone==='string'?input.phone.replace(/\D/g,'').slice(-10):'';
   if(email)await emailHit(env,email,10,3600);
-  const noMatch=()=>fail('We could not match these details. Check the email and the mobile number you used when you paid.',404);
+  const noMatch=()=>fail('We could not match these details. Check the email and the mobile number on your account.',404);
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)||!/^[6-9]\d{9}$/.test(phone))noMatch();
   if(email===await adminEmail(env))fail('The admin password is set in Cloudflare (ADMIN_PASSWORD), not on this page.',403);
-  const account=await db(env).prepare('SELECT id FROM users WHERE email=?').bind(email).first();
-  const matched=account&&await db(env).prepare("SELECT 1 AS ok FROM orders WHERE user_id=? AND status='paid' AND phone_hash=? LIMIT 1").bind(account.id,await sha256hex(email+':'+phone)).first();
+  await ensureUserPhoneColumn(env);
+  const account=await db(env).prepare('SELECT id,phone_hash FROM users WHERE email=?').bind(email).first();
+  const wantHash=await sha256hex(email+':'+phone);
+  const matched=account&&(account.phone_hash===wantHash||await db(env).prepare("SELECT 1 AS ok FROM orders WHERE user_id=? AND status='paid' AND phone_hash=? LIMIT 1").bind(account.id,wantHash).first());
   if(!matched)noMatch();
   if(path==='/api/auth/forgot')return json({ok:true});
   const fresh=typeof input?.password==='string'?input.password:'';
@@ -1060,32 +1094,14 @@ async function handleRequest(request,env){
   return json({ok:true},200,{'Set-Cookie':adminCookie('',0)});
  }
 
- // Guest checkout: no account exists until a payment succeeds. The sign-up details wait on the order.
- let guestSignup=null,guestOrder=null;
- if(!authUser&&request.method==='POST'&&path==='/api/checkout'){
-  if(request.headers.get('Origin')!==url.origin)fail('This request must come from your wedding workspace.',403);
-  const peek=await body(request.clone(),20000),su=peek?.signup;
-  const sName=typeof su?.name==='string'?su.name.trim():'',sEmail=typeof su?.email==='string'?su.email.trim().toLowerCase():'',sPass=typeof su?.password==='string'?su.password:'';
-  if(!sName||!bounded(sName,70))fail('Please enter your name to create the account.');
-  if(!bounded(sEmail,120)||!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(sEmail))fail('Please enter a valid email address.');
-  if(sPass.length<8)fail('Please choose a password of at least 8 characters.');
-  if(sPass.length>72)fail('Please choose a shorter password (72 characters at most).');
-  if(sEmail===await adminEmail(env))fail('This email is reserved. Please use a different email.',409);
-  const existing=await db(env).prepare('SELECT id,password_hash FROM users WHERE email=?').bind(sEmail).first();
-  if(existing){
-   // An earlier account that never paid: signing in with its password lets the customer continue.
-   if(!await verifyPassword(sPass,existing.password_hash))fail('This email is already registered. Please log in, or enter the password you used before.',409);
-   return json({relogin:true},200,{'Set-Cookie':sessionCookie(await startSession(env,existing.id),SESSION_COOKIE_AGE)});
-  }
-  guestSignup={id:'pending-'+crypto.randomUUID(),name:sName,email:sEmail,hash:await makePasswordRecord(sPass)};
-  authUser={id:guestSignup.id,email:sEmail,name:sName};
- }
- if(!authUser&&request.method==='POST'&&path==='/api/checkout/verify'){
-  if(request.headers.get('Origin')!==url.origin)fail('This request must come from your wedding workspace.',403);
-  const peek=await body(request.clone(),20000);
-  guestOrder=await db(env).prepare('SELECT * FROM orders WHERE id=? AND signup_email IS NOT NULL AND claimed=0').bind(typeof peek?.orderId==='string'?peek.orderId:'').first();
-  if(!guestOrder)fail('Order not found.',404);
-  authUser={id:guestOrder.user_id,email:guestOrder.signup_email,name:guestOrder.signup_name};
+ /* Account before payment (owner's order, 20 Dec 2026): payment cannot
+    start without an account. The customer creates the account (or logs
+    in) first, the invitation draft is saved in that account, and only
+    then does checkout open. Until payment succeeds the invitation stays
+    in preview — /api/invitations below still refuses to publish without
+    an entitlement, so no card can go live unpaid. */
+ if(!authUser&&request.method==='POST'&&(path==='/api/checkout'||path==='/api/checkout/verify')){
+  fail('Please create your account or log in first — payment starts after that. Your invitation stays in preview until payment succeeds.',401);
  }
  /* The admin console passes this gate with its own admin session — it
     never needs (or gets) a website workspace identity. */
@@ -1094,11 +1110,9 @@ async function handleRequest(request,env){
  if(!['GET','HEAD'].includes(request.method)&&request.headers.get('Origin')!==url.origin)fail('This request must come from your wedding workspace.',403);
  // ---- Your data: download everything as a ZIP, or erase everything permanently (DPDP Act rights) ----
  if(path==='/api/account/export'&&request.method==='GET'){
-  if(guestOrder)fail('Sign in to download your data.',401);
   return new Response(exportAccountZip(env,authUser),{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="easy-wedding-my-data.zip"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-EW-Origin':EW_ORIGIN}});
  }
  if(path==='/api/account/delete'&&request.method==='POST'){
-  if(guestOrder)fail('Sign in to delete your account.',401);
   const input=await body(request,2000);
   if(input?.confirm!=='DELETE')fail('Type DELETE (in capital letters) to confirm.',400);
   if(await isAdminUser(env,authUser))fail('The admin account cannot be deleted here.',409);
@@ -1589,16 +1603,18 @@ async function handleRequest(request,env){
   const alreadyOwned=ownedList.includes(designId)||(ownedList.includes('ALL')&&!designId.startsWith('addon-'))||(designId==='addon-personal'&&ownedList.includes('ALL'));
   if(alreadyOwned)fail(designId.startsWith('addon-')?'You already own this add-on.':'You already own this design.',409);
   const cfg=await gatewayRow(env,gateway);if(!usable(cfg))fail('This payment option is not available right now. Please try another.',400);
-  let amount=price.launch_active?price.launch_paise:price.regular_paise;
+  let amount=priceAmount(price,await offerEndsAt(env));
   let coupon=null;if(input?.coupon){coupon=await couponFor(env,input.coupon,amount);amount=coupon.final;}
   const order={id:crypto.randomUUID(),user_id:owner,design_id:designId,amount_paise:amount,gateway,status:'created',coupon:coupon?coupon.code:null};
   const now=new Date().toISOString();
   const phoneHash=await sha256hex(String(authUser.email).toLowerCase()+':'+phone);
+  await ensureUserPhoneColumn(env);
+  await db(env).prepare('UPDATE users SET phone_hash=? WHERE id=?').bind(phoneHash,owner).run().catch(()=>{});
   /* Visitor attribution: the server-issued ew_vid cookie (format-checked
      only — no extra lookup on the money path) ties this order to the
      anonymous visitor journey, so the boss can see which source sells. */
   await ensureVi(env);const visitorId=viCookieVid(request);
-  await db(env).prepare('INSERT INTO orders(id,user_id,design_id,amount_paise,gateway,status,created_at,updated_at,coupon,discount_paise,signup_name,signup_email,signup_hash,phone_hash,visitor_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(order.id,owner,designId,amount,gateway,'created',now,now,coupon?coupon.code:null,coupon?coupon.discount:0,guestSignup?guestSignup.name:null,guestSignup?guestSignup.email:null,guestSignup?guestSignup.hash:null,phoneHash,visitorId||null).run();
+  await db(env).prepare('INSERT INTO orders(id,user_id,design_id,amount_paise,gateway,status,created_at,updated_at,coupon,discount_paise,signup_name,signup_email,signup_hash,phone_hash,visitor_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(order.id,owner,designId,amount,gateway,'created',now,now,coupon?coupon.code:null,coupon?coupon.discount:0,null,null,null,phoneHash,visitorId||null).run();
   try{
    let made;
    if(gateway==='razorpay')made=await razorpayCreate(cfg,order);
@@ -1612,15 +1628,9 @@ async function handleRequest(request,env){
  if(path==='/api/checkout/verify'&&request.method==='POST'){
   const input=await body(request,20000);
   const orderId=typeof input?.orderId==='string'?input.orderId:'';
-  const order=guestOrder||await db(env).prepare('SELECT * FROM orders WHERE id=? AND user_id=?').bind(orderId,owner).first();
+  const order=await db(env).prepare('SELECT * FROM orders WHERE id=? AND user_id=?').bind(orderId,owner).first();
   if(!order)fail('Order not found.',404);
-  const finish=async()=>{
-   if(!guestOrder)return json({ok:true,designs:await entitledDesigns(env,owner)});
-   const done=await db(env).prepare('SELECT user_id FROM orders WHERE id=?').bind(order.id).first();
-   const claim=await db(env).prepare('UPDATE orders SET claimed=1,signup_hash=NULL WHERE id=? AND claimed=0').bind(order.id).run();
-   if(!claim.meta?.changes)fail('This payment was already used. Please log in with your email and password.',409);
-   return json({ok:true,signedIn:true,designs:await entitledDesigns(env,done.user_id)},200,{'Set-Cookie':sessionCookie(await startSession(env,done.user_id),SESSION_COOKIE_AGE)});
-  };
+  const finish=async()=>json({ok:true,designs:await entitledDesigns(env,owner)});
   if(order.status==='paid')return finish();
   const cfg=await gatewayRow(env,order.gateway);if(!usable(cfg))fail('This payment option is not available right now.',400);
   let paid=false,paymentId=null;
@@ -2096,8 +2106,12 @@ async function handleRequest(request,env){
  // homepage offer strip and its wording follow /api/pricing on their own.
  if(path==='/api/admin/launch'){
   if(!await isAdminUser(env,adminUser))fail('Admin access only.',403);
-  if(request.method==='GET'){const rows=await db(env).prepare('SELECT launch_active FROM prices').all();const list=rows.results||[];const on=list.filter(r=>r.launch_active).length;return json({active:on>0,on,total:list.length});}
-  if(request.method==='PUT'){const input=await body(request,2000);const active=!!input?.active;const total=(await db(env).prepare('SELECT COUNT(*) AS n FROM prices').first())?.n||0;await db(env).prepare('UPDATE prices SET launch_active=?').bind(active?1:0).run();await audit(env,adminUser,active?'grand_opening_on':'grand_opening_off','prices',total+' price rows');return json({active,on:active?total:0,total});}
+  if(request.method==='GET'){const rows=await db(env).prepare('SELECT launch_active FROM prices').all();const list=rows.results||[];const on=list.filter(r=>r.launch_active).length;const endsAt=await offerEndsAt(env);return json({active:on>0,on,total:list.length,offerEndsAt:endsAt===null?null:new Date(endsAt).toISOString(),offerLive:offerLiveAt(endsAt)});}
+  if(request.method==='PUT'){const input=await body(request,2000);const total=(await db(env).prepare('SELECT COUNT(*) AS n FROM prices').first())?.n||0;let active=null;
+   if(typeof input?.active==='boolean'){active=input.active;await db(env).prepare('UPDATE prices SET launch_active=?').bind(active?1:0).run();await audit(env,adminUser,active?'grand_opening_on':'grand_opening_off','prices',total+' price rows');}
+   if(input&&'offerEndsAt' in input){const v=input.offerEndsAt;if(v===null||v===''){await setSiteSetting(env,'offer_ends_at','');await audit(env,adminUser,'offer_timer_cleared','prices','no timer');}else{const t=Date.parse(v);if(!Number.isFinite(t))fail('Please choose a valid offer end date and time.');await setSiteSetting(env,'offer_ends_at',new Date(t).toISOString());await audit(env,adminUser,'offer_timer_set','prices',new Date(t).toISOString());}}
+   const rows=await db(env).prepare('SELECT launch_active FROM prices').all();const list=rows.results||[];const on=list.filter(r=>r.launch_active).length;const endsAt=await offerEndsAt(env);
+   return json({active:on>0,on,total:list.length,offerEndsAt:endsAt===null?null:new Date(endsAt).toISOString(),offerLive:offerLiveAt(endsAt)});}
   fail('Not found.',404);
  }
  // Owner unlocks a design for a couple who paid outside the site (UPI/WhatsApp).

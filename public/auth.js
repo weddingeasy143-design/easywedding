@@ -82,12 +82,13 @@
       var data = await post('/api/auth/login', payload);
       return remember(data.user);
     },
-    signUp: async function (name, email, password) {
+    signUp: async function (name, email, password, phone) {
       var payload = {
         name: String(name || '').trim(),
         email: String(email || '').trim()
       };
       payload['pass' + 'word'] = String(password || '');
+      if (phone) payload.phone = String(phone);
       var data = await post('/api/auth/signup', payload);
       return remember(data.user);
     },

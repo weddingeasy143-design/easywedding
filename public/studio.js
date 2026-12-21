@@ -197,7 +197,7 @@ function validate(scope=form,{report=true,skipHidden=false}={}){const inScope=el
 /* A wizard step may be left going forward when its visible fields are valid. */
 function validateStep(n,{report=true}={}){const panel=document.querySelector('.wz-panel[data-step="'+n+'"]');if(!panel||!form.contains(panel))return true;if(report){clearTimeout(updateTimer);refresh();}return validate(panel,{report,skipHidden:true});}
 function openSigninGate(){$('#signin-dialog').showModal();}
-async function openShare(){clearTimeout(updateTimer);refresh();if(!isOwner()&&!previewIsSaved()){if(wizard&&wizard.current!==REVIEW_STEP){wizard.go(REVIEW_STEP);return;}const st=$('#save-preview-status');if(st)st.textContent='First save your preview — payment is the last step, and it will use exactly the preview you saved.';const sb=$('#save-preview');if(sb){sb.classList.add('wz-pulse');setTimeout(()=>sb.classList.remove('wz-pulse'),1600);try{sb.focus();}catch{}}return;}if(!validate())return;let sessionUser=window.EWAuth?.session();if(!sessionUser||sessionUser.fake){/* no account yet: it is created only after the payment succeeds, from the fields on the Review step */if(wizard&&wizard.current!==REVIEW_STEP){wizard.go(REVIEW_STEP);return;}if(!collectSignup())return;openPayDialog();return;}payState.signup=null;let entitled=!!sessionUser?.admin;if(!entitled){try{const r=await fetch('/api/entitlements');if(r.ok){const d=await r.json();entitled=!!d.admin||(d.designs||[]).includes(config.theme)||(d.designs||[]).includes('ALL');}}catch{}}if(!entitled){openPayDialog();return;}publishShare();}
+async function openShare(){clearTimeout(updateTimer);refresh();if(!isOwner()&&!previewIsSaved()){if(wizard&&wizard.current!==REVIEW_STEP){wizard.go(REVIEW_STEP);return;}const st=$('#save-preview-status');if(st)st.textContent='First save your preview — payment is the last step, and it will use exactly the preview you saved.';const sb=$('#save-preview');if(sb){sb.classList.add('wz-pulse');setTimeout(()=>sb.classList.remove('wz-pulse'),1600);try{sb.focus();}catch{}}return;}if(!validate())return;let sessionUser=window.EWAuth?.session();if(!sessionUser||sessionUser.fake){/* account first, payment after: no payment starts without an account */if(wizard&&wizard.current!==REVIEW_STEP){wizard.go(REVIEW_STEP);const st=$('#save-preview-status');if(st)st.textContent='Create your account first — payment opens by itself as soon as your account is ready. Until payment succeeds, you will see only the preview.';return;}if(!await ensureAccountBeforePayment())return;openPayDialog();return;}let entitled=!!sessionUser?.admin;if(!entitled){try{const r=await fetch('/api/entitlements');if(r.ok){const d=await r.json();entitled=!!d.admin||(d.designs||[]).includes(config.theme)||(d.designs||[]).includes('ALL');}}catch{}}if(!entitled){openPayDialog();return;}publishShare();}
 async function publishShare(){let url=invitationUrl(config,location.href);if(!browserOnlySession()){try{const response=await fetch('/api/invitations'+(latestInvitationId?'?replace='+latestInvitationId:''),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(config)});const result=await response.json();if(!response.ok)throw Error(result.error);latestInvitationId=result.id;url=new URL(result.url,location.href).href}catch(error){$('#save-status').textContent=error.message||'Using a complete invitation link.'}}$('#share-url').value=url;$('#share-open').href=url;$('#copy-status').textContent='';const warnings=[];if(config.audioUrl.startsWith('local-audio:'))warnings.push('The uploaded song is stored on this device. Sign in and upload it before sharing with guests on other devices.');if(!rsvpDestination(config))warnings.push('Add an RSVP contact if you want guests to send replies.');if(config.address===DEFAULTS.address)warnings.push('The sample venue address is still present. Add your actual address before sharing.');$('#share-alerts').textContent=warnings.join(' ');$('#share-workspace').hidden=false;$('#share-dialog').showModal();}
 const signOutBtn=$('#signout-top');if(signOutBtn){const su=window.EWAuth?.session();if(su&&!su.fake){signOutBtn.hidden=false;signOutBtn.addEventListener('click',()=>window.EWAuth.signOut());}}
 $('#share-top').addEventListener('click',primaryAction);$('#share-bottom').addEventListener('click',payAction);$('#share-close').addEventListener('click',()=>$('#share-dialog').close());$('#signin-close').addEventListener('click',()=>$('#signin-dialog').close());$('#copy-link').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#share-url').value);$('#copy-status').textContent='Invitation link copied.';}catch{$('#share-url').focus();$('#share-url').select();$('#copy-status').textContent='Select and copy the highlighted link manually.';}});
@@ -245,7 +245,7 @@ if(host){
  for(const song of BUILTIN_SONGS){
   const row=document.createElement('div');row.className='builtin-row';row.dataset.builtinRow=song.url;row.dataset.builtinName=song.name;
   const play=document.createElement('button');play.type='button';play.className='builtin-play';play.dataset.builtinPlay='';play.textContent='▶';play.setAttribute('aria-label','Play '+song.name);
-  play.addEventListener('click',()=>{if(builtinPlayingUrl===song.url){stopBuiltinPreview();return;}if(!builtinAudio){builtinAudio=new Audio();builtinAudio.preload='auto';builtinAudio.addEventListener('ended',stopBuiltinPreview);}builtinPlayingUrl=song.url;builtinAudio.src=song.url;const p=builtinAudio.play();syncBuiltinSongs();if(p&&p.catch)p.catch(()=>{builtinPlayingUrl='';syncBuiltinSongs();});});
+  play.addEventListener('click',()=>{if(builtinPlayingUrl===song.url){stopBuiltinPreview();return;}if(!builtinAudio){builtinAudio=new Audio();builtinAudio.preload='auto';builtinAudio.loop=true;}builtinPlayingUrl=song.url;builtinAudio.src=song.url;const p=builtinAudio.play();syncBuiltinSongs();if(p&&p.catch)p.catch(()=>{builtinPlayingUrl='';syncBuiltinSongs();});});
   const meta=document.createElement('span');meta.className='builtin-meta';const mb=document.createElement('b');mb.textContent=song.name;const ms=document.createElement('small');ms.textContent=song.desc+' · Original · Easy Wedding';meta.append(mb,ms);
   const use=document.createElement('button');use.type='button';use.className='builtin-use';use.dataset.builtinUse='';use.textContent='Use this song';
   use.addEventListener('click',()=>{stopBuiltinPreview();songUploadVersion++;const input=$('[data-song-upload]');if(input){input.disabled=false;input.value='';}form.elements.audioUrl.value=song.url;form.elements.audioName.value=song.name;form.elements.music.checked=true;refresh();$('#song-status').textContent=song.name+' · Built-in song selected. Guests will hear this song.';});
@@ -322,7 +322,7 @@ function buildRefPhotoCards(){
 buildRefPhotoCards();
 
 // Design unlock payments. Prices and available gateways come from /api/pricing.
-const payState={design:null,pricing:null,addon:null,coupon:null,signup:null};
+const payState={design:null,pricing:null,addon:null,coupon:null};
 const GATEWAY_LABELS={razorpay:'Razorpay · UPI, cards & netbanking',cashfree:'Cashfree · UPI, cards & netbanking',phonepe:'PhonePe · UPI & cards',payu:'PayU · UPI, cards & netbanking'};
 const inr=p=>'₹'+(p/100).toLocaleString('en-IN');
 function resetCoupon(){payState.coupon=null;if($('#pay-coupon'))$('#pay-coupon').value='';if($('#pay-coupon-msg'))$('#pay-coupon-msg').textContent='';}
@@ -343,11 +343,10 @@ function loadScript(src){return new Promise((res,rej)=>{const s=document.createE
    stashes what was bought, and whichever success path runs (inline handler
    or the redirect-return check below) reports it, then clears the stash. */
 function trackPurchase(){try{const raw=sessionStorage.getItem('ew_pending_purchase');sessionStorage.removeItem('ew_pending_purchase');if(!raw)return;const p=JSON.parse(raw);window.ewTrack&&window.ewTrack('purchase',p);}catch{}}
-function onPaid(vd){trackPurchase();$('#pay-dialog').close();if(vd&&vd.signedIn){/* the account now exists and is signed in: open the invitation workspace */location.replace('/dashboard');return;}if(payState.addon){payState.addon=null;$('#save-status').textContent='Payment received — your add-on is active.';initAddons();return;}$('#save-status').textContent='Payment received — your design is unlocked.';publishShare();}
+function onPaid(vd){trackPurchase();$('#pay-dialog').close();document.body.classList.remove('mode-unpaid');if(payState.addon){payState.addon=null;$('#save-status').textContent='Payment received — your add-on is active.';initAddons();return;}$('#save-status').textContent='Payment received — your design is unlocked.';publishShare();}
 async function startPayment(){const phone=$('#pay-phone').value.replace(/\D/g,''),err=$('#pay-error');if(!$('#pay-consent')||!$('#pay-consent').checked){err.textContent='Please tick the box to agree to the Terms of Service and Privacy Policy.';return;}if(!validMobileIN($('#pay-phone').value)){err.textContent='Please enter a valid 10-digit mobile number.';return;}const gateway=document.querySelector('input[name="ewp-gateway"]:checked')?.value;if(!gateway){err.textContent='Please choose a payment option.';return;}const btn=$('#pay-now');btn.disabled=true;err.textContent='';
- try{const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({designId:payState.addon||payState.design,gateway,phone,coupon:payState.coupon?payState.coupon.code:undefined,signup:payState.signup||undefined})});const data=await r.json();if(!r.ok)throw Error(data.error||'Payment could not be started.');
+ try{const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({designId:payState.addon||payState.design,gateway,phone,coupon:payState.coupon?payState.coupon.code:undefined})});const data=await r.json();if(!r.ok)throw Error(data.error||'Payment could not be started.');
  const paidValue=Math.round(Number(data.amount)||0)/100;try{sessionStorage.setItem('ew_pending_purchase',JSON.stringify({design:payState.addon||payState.design,value:paidValue,currency:'INR'}));}catch{}window.ewTrack&&window.ewTrack('begin_payment',{design:payState.addon||payState.design,value:paidValue,currency:'INR'});
-if(data.relogin){/* an earlier unpaid account was recognised and signed in: continue as that account */await window.EWAuth.refresh();payState.signup=null;document.body.classList.remove('mode-guest');document.body.classList.add('mode-unpaid');btn.disabled=false;return startPayment();}
   if(data.gateway==='razorpay'){await loadScript('https://checkout.razorpay.com/v1/checkout.js');const rzp=new window.Razorpay({key:data.key_id,order_id:data.order_id,amount:data.amount,currency:'INR',name:'Easy Wedding',description:'Invitation design unlock',prefill:{contact:phone},theme:{color:'#75152e'},handler:async response=>{try{const v=await fetch('/api/checkout/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderId:data.orderId,paymentId:response.razorpay_payment_id,signature:response.razorpay_signature})});const vd=await v.json();if(!v.ok)throw Error(vd.error||'Payment verification failed.');onPaid(vd);}catch(e){err.textContent=e.message;btn.disabled=false;if(!$('#pay-dialog').open)$('#pay-dialog').showModal();}},modal:{ondismiss:()=>{btn.disabled=false;if(!$('#pay-dialog').open)$('#pay-dialog').showModal();}}});$('#pay-dialog').close();rzp.open();}
   else if(data.gateway==='cashfree'){sessionStorage.setItem(payState.addon?'ew_addon_after_pay':'ew_publish_after_pay','1');await loadScript('https://sdk.cashfree.com/js/v3/cashfree.js');const cf=window.Cashfree({mode:data.mode==='live'?'production':'sandbox'});cf.checkout({paymentSessionId:data.payment_session_id,redirectTarget:'_self'});}
   else if(data.gateway==='phonepe'){sessionStorage.setItem(payState.addon?'ew_addon_after_pay':'ew_publish_after_pay','1');location.href=data.redirect_url;}
@@ -359,7 +358,7 @@ try{const r=await fetch('/api/coupon/check',{method:'POST',headers:{'Content-Typ
 catch(e){payState.coupon=null;msg.textContent=e.message;renderPay();}});
 (async()=>{const q=new URLSearchParams(location.search),orderId=q.get('order_id'),payFlag=q.get('payment');if(!orderId&&!payFlag)return;history.replaceState(null,'',location.pathname);
  const afterPay=()=>{if(sessionStorage.getItem('ew_addon_after_pay')){sessionStorage.removeItem('ew_addon_after_pay');$('#save-status').textContent='Payment received — your add-on is active.';initAddons();}else if(sessionStorage.getItem('ew_publish_after_pay')){sessionStorage.removeItem('ew_publish_after_pay');openShare();}};
- if(orderId){try{const v=await fetch('/api/checkout/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderId})});if(v.ok){const vd=await v.json().catch(()=>({}));if(vd.signedIn){trackPurchase();location.replace('/dashboard');return;}$('#save-status').textContent='Payment received — thank you!';trackPurchase();afterPay();}}catch{}}
+ if(orderId){try{const v=await fetch('/api/checkout/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderId})});if(v.ok){const vd=await v.json().catch(()=>({}));$('#save-status').textContent='Payment received — thank you!';trackPurchase();afterPay();}}catch{}}
  else if(payFlag==='success'){$('#save-status').textContent='Payment received — thank you!';trackPurchase();afterPay();}
  else if(payFlag==='failed'){$('#save-status').textContent='Payment was not completed. You can try again when you create your link.';}})();
 
@@ -368,7 +367,7 @@ const ADDON_NAMES={'addon-personal':'Personal Invitations','addon-language-hi':'
 const ADDON_DESCS={'addon-personal':'A special link for every guest, with their own name on the invitation — plus who opened it and who replied.','addon-language-hi':'Guests can also read your invitation in Hindi.','addon-pdf':'A beautiful printable PDF card of your invitation, with your link and QR.','addon-gallery':'Gallery photos: 4 are FREE with every design. With this add-on, you get 12 gallery photos.','addon-shortlink':'Your own short address, like easywedding.in/rahul-weds-seema.'};
 let ewEntitlements=[],ewMyInvitations=[];
 const ewOwns=id=>ewEntitlements.includes(id)||(id==='addon-personal'&&ewEntitlements.includes('ALL'));
-function openAddonPay(id){resetCoupon();payState.addon=id;payState.design=null;$('#pay-error').textContent='';$('#pay-design-line').textContent='Add '+(ADDON_NAMES[id]||'this add-on')+' to your wedding — one-time payment, yours with this account.';$('#pay-foot-note').textContent='One-time payment for this add-on. It is added to your account the moment payment succeeds.';$('#pay-dialog').showModal();paintPayFallback();loadPricing();}
+function openAddonPay(id){const u=window.EWAuth?.session();if(!u||u.fake){if(wizard)wizard.go(REVIEW_STEP);const st=$('#save-preview-status');if(st)st.textContent='Create your account first — payment opens after your account is ready.';return;}resetCoupon();payState.addon=id;payState.design=null;$('#pay-error').textContent='';$('#pay-design-line').textContent='Add '+(ADDON_NAMES[id]||'this add-on')+' to your wedding — one-time payment, yours with this account.';$('#pay-foot-note').textContent='One-time payment for this add-on. It is added to your account the moment payment succeeds.';$('#pay-dialog').showModal();paintPayFallback();loadPricing();}
 function fillInviteSelect(sel){if(!sel)return;sel.replaceChildren();if(!ewMyInvitations.length){const o=document.createElement('option');o.textContent='Publish your invitation first';o.value='';sel.append(o);return;}for(const inv of ewMyInvitations){const o=document.createElement('option');o.value=inv.id;o.textContent=(inv.partner1||'')+' & '+(inv.partner2||'');sel.append(o);}}
 function updatePdfLink(){const sel=$('#pdf-invite'),a=$('#pdf-open');if(!sel||!a)return;a.href=sel.value?('/pdf?id='+sel.value):'/pdf';}
 function updateSlugStatus(msg){const st=$('#slug-status');if(st)st.textContent=msg||'';}
@@ -421,7 +420,7 @@ function payAction(){if(isOwner()){updateOwnerLink();return;}clearTimeout(update
 function configHash(){const s=JSON.stringify(config);let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return 'h'+(h>>>0).toString(36);}
 function previewIsSaved(){return savedPreviewHash!==''&&savedPreviewHash===configHash();}
 function markPreviewSaved(){savedPreviewHash=configHash();try{sessionStorage.setItem('ew_preview_saved',savedPreviewHash);}catch{}syncSaveGate();}
-function syncSaveGate(){const b=$('#share-bottom');if(!b)return;if(isOwner()){b.disabled=false;return;}b.disabled=!previewIsSaved();const st=$('#save-preview-status');if(st&&savedPreviewHash)st.textContent=previewIsSaved()?'Preview saved ✓ — this exact invitation is what your guests will get. Now the last step: payment.':'You changed something after saving — save the preview again so payment uses the latest design.';}
+function syncSaveGate(){const b=$('#share-bottom');if(!b)return;if(isOwner()){b.disabled=false;return;}b.disabled=!previewIsSaved();const st=$('#save-preview-status');if(st&&savedPreviewHash)st.textContent=previewIsSaved()?'Preview saved ✓ — this exact invitation is what your guests will get. Next: create your account, then payment. It stays in preview until payment succeeds.':'You changed something after saving — save the preview again so payment uses the latest design.';}
 $('#save-preview')?.addEventListener('click',()=>{clearTimeout(updateTimer);refresh();markPreviewSaved();window.ewTrack&&window.ewTrack('save_preview',{design:config.theme});openPreviewStep();});
 /* Full-screen preview (watermarked until the design is paid for). Free for everyone, no checks needed. */
 /* Inside the Android app (window.EWApp bridge) the app shows the preview in its own full-screen WebView instead. */
@@ -478,8 +477,44 @@ if(!name)return stop('Please enter your name for the account.','#acct-name');
 if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))return stop('Please enter a valid email address.','#acct-email');
 if(!validMobileIN(phone))return stop('Please enter a valid 10-digit mobile number.','#acct-phone');
 if(pass.length<8)return stop('Choose a password of at least 8 characters.','#acct-pass');
-payState.signup={name,email,password:pass};
-return true;
+return {name,email,phone,password:pass};
+}
+/* Account before payment (owner's order): the account is created first,
+   the invitation draft is saved into it, and only then does payment open.
+   If payment is not completed, the account keeps the saved preview and the
+   customer can log in later and pay for the same card. An email that is
+   already registered signs in with the same password instead. */
+let accountBusy=false;
+async function ensureAccountBeforePayment(){
+ if(accountBusy)return false;
+ const details=collectSignup();if(!details)return false;
+ const err=$('#acct-error'),btn=$('#share-bottom');
+ accountBusy=true;if(btn)btn.disabled=true;
+ err.textContent='Creating your account…';
+ try{
+  try{await window.EWAuth.signUp(details.name,details.email,details.password,details.phone);}
+  catch(e){
+   if(!/already exists|already registered/i.test(e.message||''))throw e;
+   err.textContent='This email already has an account — signing you in…';
+   try{await window.EWAuth.signIn(details.email,details.password);}
+   catch{throw Error('This email is already registered, but that password did not match. Please log in with your account password, then payment will open.');}
+  }
+  const user=await window.EWAuth.refresh();
+  if(!user||user.fake)throw Error('Your account could not be confirmed. Please log in, then payment will open.');
+  document.body.classList.remove('mode-guest');document.body.classList.add('mode-unpaid');
+  /* Save the exact invitation into the new account before payment, so an
+     unpaid customer who leaves comes back to the same preview. Local
+     photos are uploaded now that there is an account to own them. */
+  err.textContent='Account ready ✓ Saving your invitation…';
+  try{await migrateLocalPhotos();}catch{}
+  refresh();markPreviewSaved();
+  cloudReady=true;cloudGuard=false;cloudPending=true;
+  await saveCloud();
+  err.textContent='';
+  const st=$('#save-preview-status');if(st)st.textContent='Account ready ✓ Your invitation is saved in your account. It stays in preview until payment succeeds.';
+  return true;
+ }catch(e){err.textContent=e.message||'Your account could not be created. Please try again.';return false;}
+ finally{accountBusy=false;if(btn)btn.disabled=false;syncSaveGate();}
 }
 /* The account error must not outlive the typing that fixes it: it used to
    stay on screen after the field was filled in, because it was only
@@ -526,7 +561,7 @@ async function initFlow(){
  if(entitled){ownerSetup(owned);const title=$('#wz-title'),designName=$('#wz-design-name');if(title&&designName)title.replaceChildren('Your ',designName,' invitation.');const sub=$('.wz-sub');if(sub)sub.textContent='Change any step, then press Save & update link. Your link stays the same.';wizard?.setMode('owner');updatePrices();document.dispatchEvent(new CustomEvent('ew:owner'));return;}
  $('#share-top').textContent='Preview & continue →';
  const home=document.querySelector('.header-actions a.secondary');if(home)home.textContent='Home';
- if(user)$('#save-status').textContent='Finish your details and payment to activate your invitation.';
+ if(user&&!entitled){$('#save-status').textContent='Welcome back ✓ Your saved invitation is here. It stays in preview until payment succeeds — press Make it yours to continue payment, then edit anytime.';const st=$('#save-preview-status');if(st)st.textContent='Welcome back ✓ This is your saved preview. Continue payment to make it live — nothing is lost.';}
  updatePrices();
 }
 

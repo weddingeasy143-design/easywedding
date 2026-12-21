@@ -11,35 +11,35 @@ Easy Wedding lets an Indian couple create a cinematic, animated wedding invitati
 
 ## How it works
 1. Choose a design on the home page. Every design can be previewed free with sample names.
-2. Create your account: enter your name, email, mobile number and a password, then pay once. The account is created only after payment succeeds.
+2. Create your account first (name, email, mobile number and password), then pay once. Until payment succeeds you see a free preview only; the invitation goes live the moment payment is received.
 3. Log in to your dashboard, add your names, photographs, venue and events, and preview the invitation.
 4. Publish and share the invitation link with guests on WhatsApp.
 Payments are processed securely through Razorpay (UPI, cards and netbanking).
 
 ## Invitation designs and prices (INR, one-time per design)
-- Mandir Darwaza (Golden temple doors · magical reveal): ₹11 (regular ₹699)
-- Ram Mandir (Golden Ram temple · lotus countdown): ₹11 (regular ₹699)
-- Premium Original (Cinematic curtain & doors · 23 photos): ₹11 (regular ₹999)
-- Crimson Vows (Rose drift · royal gates): ₹11 (regular ₹699)
-- Peacock Promise (Feather sway · peacock fan): ₹11 (regular ₹699)
-- Starlit Vows (Moonlit float · starlight reveal): ₹11 (regular ₹699)
-- Golden Phere (Marigold flutter · golden curtain): ₹11 (regular ₹699)
-- Ivory Jasmine (Jasmine breeze · silk reveal): ₹11 (regular ₹499)
-- Botanical Forever (Leaf sway · garden unfold): ₹11 (regular ₹499)
-- Wisteria Vows (Wisteria cascade · violet veil): ₹11 (regular ₹499)
-- Champagne Forever (Candlelight drift · editorial reveal): ₹11 (regular ₹499)
-- Blush Lotus (Lotus bloom · petal drift): ₹11 (regular ₹499)
-- Sacred Courtyard (Terracotta warmth · courtyard fold): ₹399 (regular ₹499)
-- Lavender Vows (Lavender bow · ribbon reveal): ₹11 (regular ₹499)
-- All-Designs Wedding Pass: all 14 designs unlocked for one wedding — ₹1,199 (regular ₹1,499)
-Optional extras (for example Hindi version, PDF, photo gallery, short link) start at ₹99. Launching prices are for a limited period.
+- Mandir Darwaza (Golden temple doors · magical reveal): ₹699
+- Ram Mandir (Golden Ram temple · lotus countdown): ₹699
+- Premium Original (Cinematic curtain & doors · 23 photos): ₹699
+- Crimson Vows (Rose drift · royal gates): ₹699
+- Peacock Promise (Feather sway · peacock fan): ₹699
+- Starlit Vows (Moonlit float · starlight reveal): ₹699
+- Golden Phere (Marigold flutter · golden curtain): ₹699
+- Ivory Jasmine (Jasmine breeze · silk reveal): ₹499
+- Botanical Forever (Leaf sway · garden unfold): ₹499
+- Wisteria Vows (Wisteria cascade · violet veil): ₹499
+- Champagne Forever (Candlelight drift · editorial reveal): ₹499
+- Blush Lotus (Lotus bloom · petal drift): ₹499
+- Sacred Courtyard (Terracotta warmth · courtyard fold): ₹699
+- Lavender Vows (Lavender bow · ribbon reveal): ₹499
+- All-Designs Wedding Pass: all 14 designs unlocked for one wedding — ₹1,499
+Optional extras (for example Hindi version, PDF, photo gallery, short link) start at ₹99. A special offer runs until 25 December 2026; regular prices above apply after that.
 
 ## Dashboard features
 Overview with countdown, events, budget planner with PDF export, checklist, vendors and bookings, outfit ideas, cards and posters, AI design helper, wedding profile.
 
 ## Frequently asked questions
 Q: Is Easy Wedding free?
-A: Planning is free — the workspace, budget, checklist and all 14 invitation previews cost nothing. You pay only when you publish your own invitation: right now 13 designs are ₹11 each and one design is ₹399 (regular prices ₹499–₹999), and the All-Designs Pass is ₹1,199 (regular ₹1,499).
+A: Planning is free — the workspace, budget, checklist and all 14 invitation previews cost nothing. You pay only when you publish your own invitation: designs are ₹499–₹699 each and the All-Designs Pass is ₹1,499. A special offer runs until 25 December 2026.
 
 Q: How do I pay?
 A: When you create your invitation link in the studio, pick a payment option and pay with UPI (Google Pay, PhonePe, Paytm and other UPI apps), a debit or credit card, or netbanking. Your design unlocks the moment your payment succeeds.
