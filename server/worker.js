@@ -53,8 +53,8 @@ async function audit(env,admin,action,target='',detail=''){
    than pretend a code was sent. */
 async function sendMail(env,{to,subject,text}){
  try{
-  if(env.RESEND_API_KEY){const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:env.MAIL_FROM||'Easy Wedding <no-reply@easywedding.in>',to:[to],subject,text})});if(r.ok)return{ok:true,via:'resend'};return{ok:false,reason:'provider-'+r.status};}
-  if(env.MAIL_WEBHOOK_URL){const r=await fetch(env.MAIL_WEBHOOK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to,subject,text})});if(r.ok)return{ok:true,via:'webhook'};return{ok:false,reason:'webhook-'+r.status};}
+  if(env.RESEND_API_KEY){const r=await fetchTimed('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:env.MAIL_FROM||'Easy Wedding <no-reply@easywedding.in>',to:[to],subject,text})});if(r.ok)return{ok:true,via:'resend'};return{ok:false,reason:'provider-'+r.status};}
+  if(env.MAIL_WEBHOOK_URL){const r=await fetchTimed(env.MAIL_WEBHOOK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to,subject,text})});if(r.ok)return{ok:true,via:'webhook'};return{ok:false,reason:'webhook-'+r.status};}
   return{ok:false,reason:'not-configured'};
  }catch(e){return{ok:false,reason:'send-failed'};}
 }
@@ -120,6 +120,13 @@ async function albumPinOk(request,album){
 function receiptPage(title,inner){return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escHtml(title)+' · Easy Wedding</title><style>body{font-family:Georgia,serif;background:#faf6ef;color:#33272b;margin:0;padding:24px}main{max-width:640px;margin:0 auto;background:#fff;border:1px solid #e7d9c4;border-radius:16px;padding:28px}h1{font-size:22px;color:#75152e;margin:0 0 4px}p.sub{color:#8a6d3b;margin:0 0 18px}table{width:100%;border-collapse:collapse;font-size:15px}td{padding:8px 4px;border-bottom:1px solid #f0e7d8;vertical-align:top}td.k{color:#7a6a58;width:42%}td.v{text-align:right;font-weight:600}.total td{font-size:17px;color:#75152e;border-bottom:0}button{margin-top:20px;background:#75152e;color:#fff;border:0;border-radius:999px;padding:12px 22px;font-size:15px;cursor:pointer}@media print{button{display:none}body{background:#fff}}</style><script defer src="/receipt.js"></script></head><body><main>'+inner+'</main></body></html>';}
 function receiptResponse(html){return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Strict-Transport-Security':'max-age=31536000; includeSubDomains','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'self'"}});}
 const inrHtml=p=>'₹'+(Math.round(Number(p)||0)/100).toLocaleString('en-IN',{maximumFractionDigits:2});
+/* Production checklist (25 Dec 2026): structured one-line JSON logs so a
+   failure can be found in Cloudflare logs by event name, and a hard timeout
+   on every call to an outside service so a hung gateway/mail provider can
+   never hang a customer's request forever. No secrets or passwords are
+   ever logged. */
+function logEvent(level,event,fields){try{console[level==='error'?'error':'log'](JSON.stringify({ts:new Date().toISOString(),level,event,...(fields||{})}));}catch{}}
+async function fetchTimed(url,options,ms=10000){return fetch(url,{...(options||{}),signal:AbortSignal.timeout(ms)});}
 async function rateHit(env,name,request,limit,windowSec){
  const ip=(request.headers.get('CF-Connecting-IP')||'unknown').slice(0,64);
  const now=Math.floor(Date.now()/1000),win=Math.floor(now/windowSec),bucket=name+':'+ip+':'+win,expires=(win+1)*windowSec;
@@ -188,7 +195,9 @@ async function completeOrder(env,order,paymentId){
   await db(env).prepare('INSERT OR IGNORE INTO users(id,email,name,password_hash,created_at) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),order.signup_email,order.signup_name||'Customer',order.signup_hash,now).run();
   userId=(await db(env).prepare('SELECT id FROM users WHERE email=?').bind(order.signup_email).first()).id;
  }
- await db(env).prepare("UPDATE orders SET status='paid',gateway_payment_id=?,updated_at=?,user_id=? WHERE id=?").bind(paymentId||null,now,userId,order.id).run();
+ const claim=await db(env).prepare("UPDATE orders SET status='paid',gateway_payment_id=?,updated_at=?,user_id=? WHERE id=? AND status<>'paid'").bind(paymentId||null,now,userId,order.id).run();
+ if(!claim.meta||!claim.meta.changes)return; /* duplicate webhook/verify: already completed exactly once */
+ logEvent('info','order_paid',{orderId:order.id,designId:order.design_id,gateway:order.gateway||null});
  await db(env).prepare('INSERT OR IGNORE INTO entitlements(user_id,design_id,order_id,granted_at) VALUES(?,?,?,?)').bind(userId,order.design_id,order.id,now).run();
  if(order.coupon)await db(env).prepare('UPDATE coupons SET used=used+1 WHERE code=?').bind(order.coupon).run().catch(()=>{});
  // Album "Save Forever" orders carry the album id in ref_id: a confirmed
@@ -333,14 +342,14 @@ async function couponFor(env,code,amount){
  return {code:row.code,discount,final:amount-discount};
 }
 async function razorpayCreate(cfg,order){
- const res=await fetch('https://api.razorpay.com/v1/orders',{method:'POST',headers:{'Authorization':'Basic '+btoa(cfg.key_id+':'+cfg.key_secret),'Content-Type':'application/json'},body:JSON.stringify({amount:order.amount_paise,currency:'INR',receipt:order.id})});
+ const res=await fetchTimed('https://api.razorpay.com/v1/orders',{method:'POST',headers:{'Authorization':'Basic '+btoa(cfg.key_id+':'+cfg.key_secret),'Content-Type':'application/json'},body:JSON.stringify({amount:order.amount_paise,currency:'INR',receipt:order.id})});
  const data=await res.json().catch(()=>null);
  if(!res.ok||!data?.id)fail('Payment could not be started. Please try another option.',502);
  return {gateway_order_id:data.id,payload:{gateway:'razorpay',key_id:cfg.key_id,order_id:data.id,amount:order.amount_paise,currency:'INR'}};
 }
 async function cashfreeCreate(cfg,order,user,phone,origin){
  const base=cfg.mode==='live'?'https://api.cashfree.com/pg':'https://sandbox.cashfree.com/pg';
- const res=await fetch(base+'/orders',{method:'POST',headers:{'x-client-id':cfg.key_id,'x-client-secret':cfg.key_secret,'x-api-version':'2023-08-01','Content-Type':'application/json'},body:JSON.stringify({order_id:order.id,order_amount:order.amount_paise/100,order_currency:'INR',customer_details:{customer_id:user.id,customer_name:user.name||'Customer',customer_email:user.email,customer_phone:phone},order_meta:{return_url:origin+'/register?order_id='+order.id}})});
+ const res=await fetchTimed(base+'/orders',{method:'POST',headers:{'x-client-id':cfg.key_id,'x-client-secret':cfg.key_secret,'x-api-version':'2023-08-01','Content-Type':'application/json'},body:JSON.stringify({order_id:order.id,order_amount:order.amount_paise/100,order_currency:'INR',customer_details:{customer_id:user.id,customer_name:user.name||'Customer',customer_email:user.email,customer_phone:phone},order_meta:{return_url:origin+'/register?order_id='+order.id}})});
  const data=await res.json().catch(()=>null);
  if(!res.ok||!data?.payment_session_id)fail('Payment could not be started. Please try another option.',502);
  return {gateway_order_id:order.id,payload:{gateway:'cashfree',payment_session_id:data.payment_session_id,mode:cfg.mode}};
@@ -349,14 +358,14 @@ async function phonepeToken(cfg){
  const host=cfg.mode==='live'?'https://api.phonepe.com':'https://api-preprod.phonepe.com';
  const extra=extraOf(cfg);
  const form=new URLSearchParams({client_id:cfg.key_id,client_version:String(extra.client_version||'1'),client_secret:cfg.key_secret,grant_type:'client_credentials'});
- const res=await fetch(host+'/apis/identity-manager/v1/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form.toString()});
+ const res=await fetchTimed(host+'/apis/identity-manager/v1/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form.toString()});
  const data=await res.json().catch(()=>null);
  if(!res.ok||!data?.access_token)fail('Payment could not be started. Please try another option.',502);
  return {host,token:data.access_token};
 }
 async function phonepeCreate(cfg,order,origin){
  const {host,token}=await phonepeToken(cfg);
- const res=await fetch(host+'/apis/hermes/checkout/v2/pay',{method:'POST',headers:{'Authorization':'O-Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({merchantOrderId:order.id,amount:order.amount_paise,paymentFlow:{type:'PG_CHECKOUT',merchantUrls:{redirectUrl:origin+'/register?order_id='+order.id}}})});
+ const res=await fetchTimed(host+'/apis/hermes/checkout/v2/pay',{method:'POST',headers:{'Authorization':'O-Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({merchantOrderId:order.id,amount:order.amount_paise,paymentFlow:{type:'PG_CHECKOUT',merchantUrls:{redirectUrl:origin+'/register?order_id='+order.id}}})});
  const data=await res.json().catch(()=>null);
  if(!res.ok||!data?.redirectUrl)fail('Payment could not be started. Please try another option.',502);
  return {gateway_order_id:order.id,payload:{gateway:'phonepe',redirect_url:data.redirectUrl}};
@@ -420,14 +429,14 @@ const phone10=v=>{let p=String(v||'').replace(/\D/g,'');if(p.length===12&&p.star
    paise math, at the percentage snapshotted when the booking was confirmed.
    Basis points keep the arithmetic integer-exact even for a percent like 2.5. */
 const commissionOf=(finalPaise,percent)=>{const num=finalPaise*Math.round(percent*100);return Math.floor(num/10000)+(num%10000>=5000?1:0);};
-async function albumShape(env,row,full=true){
+async function albumShape(env,row,full=true,preloaded=null){
  if(row.storage==='permanent'&&!row.share_token){row.share_token=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');await db(env).prepare('UPDATE albums SET share_token=? WHERE id=?').bind(row.share_token,row.id).run().catch(()=>{});}
- const photos=full?(await db(env).prepare('SELECT id,position,caption FROM album_photos WHERE album_id=? ORDER BY position,id').bind(row.id).all()).results||[]:[];
+ const photos=preloaded?preloaded.photos:(full?(await db(env).prepare('SELECT id,position,caption FROM album_photos WHERE album_id=? ORDER BY position,id').bind(row.id).all()).results||[]:[]);
  const expired=row.storage!=='permanent'&&row.expires_at&&row.expires_at<new Date().toISOString();
  /* Guest photos (migration 0018): wrapped so an unmigrated database just
     reports guest mode off instead of breaking every album response. */
  let pendingGuestCount=0;
- try{const pc=await db(env).prepare("SELECT COUNT(*) AS n FROM guest_photos WHERE album_id=? AND status='pending'").bind(row.id).first();pendingGuestCount=pc?.n||0;}catch(e){/* guest photos not migrated yet */}
+ if(preloaded)pendingGuestCount=preloaded.pending;else try{const pc=await db(env).prepare("SELECT COUNT(*) AS n FROM guest_photos WHERE album_id=? AND status='pending'").bind(row.id).first();pendingGuestCount=pc?.n||0;}catch(e){/* guest photos not migrated yet */}
  return {id:row.id,title:row.title,partner1:row.partner1||'',partner2:row.partner2||'',weddingDate:row.wedding_date||'',storage:row.storage,expired:!!expired,expiresAt:row.expires_at||null,isPublic:!!row.is_public,shareToken:row.storage==='permanent'&&row.is_public?row.share_token:null,shareUrl:row.storage==='permanent'&&row.is_public&&row.share_token?'/album?s='+row.share_token:null,storagePricePaise:row.storage_price_paise,storageOrderId:row.storage_order_id||null,hasSharePin:!!row.share_pin_hash,guestEnabled:!!row.guest_enabled,guestUrl:row.guest_enabled&&row.guest_token?'/album-add?g='+row.guest_token:null,pendingGuestCount,createdAt:row.created_at,photos:photos.map(p=>({id:p.id,position:p.position,caption:p.caption||'',url:'/api/album-photo/'+p.id}))};
 }
 /* The shared-album payload also carries the guest "add photos" link when
@@ -1213,12 +1222,12 @@ async function handleRequest(request,env){
     if(paymentIdIn&&safeEq(expected,sig)){paid=true;paymentId=paymentIdIn;}
    }else if(order.gateway==='cashfree'){
     const base=cfg.mode==='live'?'https://api.cashfree.com/pg':'https://sandbox.cashfree.com/pg';
-    const res=await fetch(base+'/orders/'+order.id,{headers:{'x-client-id':cfg.key_id,'x-client-secret':cfg.key_secret,'x-api-version':'2023-08-01'}});
+    const res=await fetchTimed(base+'/orders/'+order.id,{headers:{'x-client-id':cfg.key_id,'x-client-secret':cfg.key_secret,'x-api-version':'2023-08-01'}});
     const data=await res.json().catch(()=>null);
     if(res.ok&&data?.order_status==='PAID')paid=true;
    }else if(order.gateway==='phonepe'){
     const {host,token}=await phonepeToken(cfg);
-    const res=await fetch(host+'/apis/hermes/checkout/v2/order/'+order.id+'/status',{headers:{'Authorization':'O-Bearer '+token}});
+    const res=await fetchTimed(host+'/apis/hermes/checkout/v2/order/'+order.id+'/status',{headers:{'Authorization':'O-Bearer '+token}});
     const data=await res.json().catch(()=>null);
     if(res.ok&&data?.state==='COMPLETED'){paid=true;paymentId=data?.paymentDetails?.[0]?.transactionId||null;}
    }
@@ -1228,7 +1237,15 @@ async function handleRequest(request,env){
    return json({ok:true,album:alb?await albumShape(env,alb):null});
   }
   if(parts.length===2){
-   if(request.method==='GET'){const rows=(await db(env).prepare('SELECT * FROM albums WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(owner).all()).results||[];const out=[];for(const r of rows)out.push(await albumShape(env,r));return json({albums:out});}
+   if(request.method==='GET'){const rows=(await db(env).prepare('SELECT * FROM albums WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(owner).all()).results||[];
+    /* N+1 fix (25 Dec 2026): photos + pending counts for every album in
+       two batched queries, not two queries per album. */
+    const byAlbum={};for(const r of rows)byAlbum[r.id]={photos:[],pending:0};
+    if(rows.length){const marks=rows.map(()=>'?').join(','),ids=rows.map(r=>r.id);
+     for(const ph of ((await db(env).prepare('SELECT id,album_id,position,caption FROM album_photos WHERE album_id IN ('+marks+') ORDER BY position,id').bind(...ids).all()).results||[]))if(byAlbum[ph.album_id])byAlbum[ph.album_id].photos.push(ph);
+     try{for(const pc of ((await db(env).prepare("SELECT album_id,COUNT(*) AS n FROM guest_photos WHERE album_id IN ("+marks+") AND status='pending' GROUP BY album_id").bind(...ids).all()).results||[]))if(byAlbum[pc.album_id])byAlbum[pc.album_id].pending=pc.n;}catch(e){/* guest photos not migrated yet */}
+    }
+    const out=[];for(const r of rows)out.push(await albumShape(env,r,true,byAlbum[r.id]));return json({albums:out});}
    if(request.method==='POST'){
     await rateHit(env,'albumnew',request,20,600);
     const input=await body(request,4000);
@@ -1319,14 +1336,14 @@ async function handleRequest(request,env){
     if(gateway==='razorpay')made=await razorpayCreate(cfg,order);
     else if(gateway==='cashfree'){
      const base=cfg.mode==='live'?'https://api.cashfree.com/pg':'https://sandbox.cashfree.com/pg';
-     const res=await fetch(base+'/orders',{method:'POST',headers:{'x-client-id':cfg.key_id,'x-client-secret':cfg.key_secret,'x-api-version':'2023-08-01','Content-Type':'application/json'},body:JSON.stringify({order_id:order.id,order_amount:order.amount_paise/100,order_currency:'INR',customer_details:{customer_id:owner,customer_name:authUser.name||'Customer',customer_email:authUser.email,customer_phone:phone},order_meta:{return_url:url.origin+'/albums?order_id='+order.id}})});
+     const res=await fetchTimed(base+'/orders',{method:'POST',headers:{'x-client-id':cfg.key_id,'x-client-secret':cfg.key_secret,'x-api-version':'2023-08-01','Content-Type':'application/json'},body:JSON.stringify({order_id:order.id,order_amount:order.amount_paise/100,order_currency:'INR',customer_details:{customer_id:owner,customer_name:authUser.name||'Customer',customer_email:authUser.email,customer_phone:phone},order_meta:{return_url:url.origin+'/albums?order_id='+order.id}})});
      const data=await res.json().catch(()=>null);
      if(!res.ok||!data?.payment_session_id)fail('Payment could not be started. Please try another option.',502);
      made={gateway_order_id:order.id,payload:{gateway:'cashfree',payment_session_id:data.payment_session_id,mode:cfg.mode}};
     }
     else if(gateway==='phonepe'){
      const {host,token}=await phonepeToken(cfg);
-     const res=await fetch(host+'/apis/hermes/checkout/v2/pay',{method:'POST',headers:{'Authorization':'O-Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({merchantOrderId:order.id,amount:order.amount_paise,paymentFlow:{type:'PG_CHECKOUT',merchantUrls:{redirectUrl:url.origin+'/albums?order_id='+order.id}}})});
+     const res=await fetchTimed(host+'/apis/hermes/checkout/v2/pay',{method:'POST',headers:{'Authorization':'O-Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({merchantOrderId:order.id,amount:order.amount_paise,paymentFlow:{type:'PG_CHECKOUT',merchantUrls:{redirectUrl:url.origin+'/albums?order_id='+order.id}}})});
      const data=await res.json().catch(()=>null);
      if(!res.ok||!data?.redirectUrl)fail('Payment could not be started. Please try another option.',502);
      made={gateway_order_id:order.id,payload:{gateway:'phonepe',redirect_url:data.redirectUrl}};
@@ -1640,12 +1657,12 @@ async function handleRequest(request,env){
    if(paymentIdIn&&safeEq(expected,sig)){paid=true;paymentId=paymentIdIn;}
   }else if(order.gateway==='cashfree'){
    const base=cfg.mode==='live'?'https://api.cashfree.com/pg':'https://sandbox.cashfree.com/pg';
-   const res=await fetch(base+'/orders/'+order.id,{headers:{'x-client-id':cfg.key_id,'x-client-secret':cfg.key_secret,'x-api-version':'2023-08-01'}});
+   const res=await fetchTimed(base+'/orders/'+order.id,{headers:{'x-client-id':cfg.key_id,'x-client-secret':cfg.key_secret,'x-api-version':'2023-08-01'}});
    const data=await res.json().catch(()=>null);
    if(res.ok&&data?.order_status==='PAID')paid=true;
   }else if(order.gateway==='phonepe'){
    const {host,token}=await phonepeToken(cfg);
-   const res=await fetch(host+'/apis/hermes/checkout/v2/order/'+order.id+'/status',{headers:{'Authorization':'O-Bearer '+token}});
+   const res=await fetchTimed(host+'/apis/hermes/checkout/v2/order/'+order.id+'/status',{headers:{'Authorization':'O-Bearer '+token}});
    const data=await res.json().catch(()=>null);
    if(res.ok&&data?.state==='COMPLETED'){paid=true;paymentId=data?.paymentDetails?.[0]?.transactionId||null;}
   }
@@ -2249,7 +2266,7 @@ async function handleRequest(request,env){
   const id=path.split('/').pop(),row=await db(env).prepare('SELECT mime FROM assets WHERE id=? AND owner=?').bind(id,owner).first();if(!row)fail('Photo not found.',404);const object=await env.BUCKET.get(id);if(!object)fail('Photo not found.',404);return new Response(object.body,{headers:{'Content-Type':row.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...(row.mime==='application/pdf'?{'Content-Disposition':'attachment; filename="Easy-Wedding-Plan.pdf"'}:{})}});
  }
  return json({error:'Not found.'},404);
- }catch(e){if(!e.status)console.error('Wedding request failed',path,e.message);return json({error:e.status?e.message:'We could not save or load your wedding data. Your current input is still on this page. Please try again.'},e.status||503);}
+ }catch(e){if(!e.status)logEvent('error','request_failed',{path,message:String(e.message||e).slice(0,300)});return json({error:e.status?e.message:'We could not save or load your wedding data. Your current input is still on this page. Please try again.'},e.status||503);}
 }
 /* Security safety net (2026-11 hardening round): EVERY response leaving
    this worker — API JSON, error answers, the maintenance page, redirects,
@@ -2282,7 +2299,53 @@ function secureResponse(response,path){
   return out;
  }catch{return response;}
 }
+
+/* Automated backup (production checklist, 25 Dec 2026): once a week the
+   worker copies the business tables into the private R2 bucket under
+   backups/, keeping the newest 8. Password hashes, sessions, payment
+   settings/keys and login codes are deliberately NOT copied. Photos
+   already live in R2 itself. A failed backup only logs — it can never
+   break the site. */
+async function runBackup(env){
+ const tables={
+  users:'SELECT id,email,name,created_at FROM users',
+  orders:'SELECT * FROM orders',
+  entitlements:'SELECT * FROM entitlements',
+  coupons:'SELECT * FROM coupons',
+  prices:'SELECT * FROM prices',
+  albums:'SELECT * FROM albums',
+  album_photos:'SELECT * FROM album_photos',
+  guest_photos:'SELECT * FROM guest_photos',
+  invitation_owners:'SELECT * FROM invitation_owners',
+  rsvps:'SELECT * FROM rsvps',
+  personal_guests:'SELECT * FROM personal_guests',
+  short_links:'SELECT * FROM short_links',
+  vendors:'SELECT * FROM vendors',
+  vendor_bookings:'SELECT * FROM vendor_bookings',
+  bookings:'SELECT * FROM bookings',
+  booking_items:'SELECT * FROM booking_items',
+  booking_payments:'SELECT * FROM booking_payments',
+  studio_drafts:'SELECT * FROM studio_drafts',
+  workspaces:'SELECT * FROM workspaces'
+ };
+ const payload={backedUpAt:new Date().toISOString(),tables:{}};
+ for(const [name,sql] of Object.entries(tables)){
+  try{payload.tables[name]=(await db(env).prepare(sql).all()).results||[];}
+  catch(e){payload.tables[name]={error:'unavailable'};}
+ }
+ const key='backups/easy-wedding-backup-'+new Date().toISOString().slice(0,10)+'.json';
+ await env.BUCKET.put(key,JSON.stringify(payload),{httpMetadata:{contentType:'application/json'}});
+ try{
+  const listed=await env.BUCKET.list({prefix:'backups/'});
+  const keys=(listed.objects||[]).map(o=>o.key).sort();
+  for(const old of keys.slice(0,Math.max(0,keys.length-8)))await env.BUCKET.delete(old);
+ }catch(e){/* retention is best-effort */}
+ logEvent('info','backup_done',{key});
+ return key;
+}
 export default {async fetch(request,env){
  let path='/';try{path=new URL(request.url).pathname;}catch{}
  return secureResponse(await handleRequest(request,env),path);
+},async scheduled(event,env,ctx){
+ ctx.waitUntil(runBackup(env).catch(e=>logEvent('error','backup_failed',{message:String(e.message||e).slice(0,300)})));
 }};

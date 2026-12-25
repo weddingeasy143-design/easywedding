@@ -282,7 +282,14 @@
     document.addEventListener('ew-design-order', function (e) { applyOrder(e.detail); });
     if (window.__ewDesignOrder) applyOrder(window.__ewDesignOrder);
 
-    input.addEventListener('input', apply);
+    /* Debounce (25 Dec 2026): wait for a short pause in typing before
+       re-filtering the grid, so fast typing does not thrash layout. */
+    var debounceTimer = null;
+    input.addEventListener('input', function () {
+      if (clearBtn) clearBtn.hidden = input.value.trim().length === 0;
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(apply, 120);
+    });
     input.addEventListener('keydown', function (e) { if (e.key === 'Escape') reset(); });
     if (clearBtn) clearBtn.addEventListener('click', reset);
     if (resetBtn) resetBtn.addEventListener('click', reset);

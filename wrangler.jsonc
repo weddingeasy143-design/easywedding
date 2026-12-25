@@ -25,5 +25,9 @@
       "migrations_dir": "drizzle"
     }
   ], "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "easy-wedding-photos" }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Weekly automated backup to the private R2 bucket (backups/ folder,
+  // newest 8 kept) — Sunday 21:00 UTC = Monday 02:30 IST. See runBackup
+  // in server/worker.js. Passwords/keys are never copied.
+  "triggers": { "crons": ["0 21 * * 0"] }
 }

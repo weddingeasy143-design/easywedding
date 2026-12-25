@@ -268,3 +268,14 @@ dialog.tpl-dialog{width:fit-content;max-width:calc(100% - 24px);max-height:calc(
 .cat-suggest-hint{color:var(--muted);font-size:15px;margin:0 0 14px}
 .cat-suggest-hint b{color:var(--maroon)}
 .cat-card[hidden]{display:none}
+
+/* Production checklist (25 Dec 2026): smooth cross-page transitions where
+   the browser supports them; older browsers simply navigate as before. */
+@view-transition{navigation:auto}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+
+/* Skeleton shimmer (25 Dec 2026): card artwork area gently pulses while
+   the image loads instead of showing a flat blank box. */
+.cat-thumb{background:linear-gradient(100deg,var(--ivory-deep) 40%,#fff6e6 50%,var(--ivory-deep) 60%);background-size:200% 100%;animation:ew-skeleton 1.4s ease-in-out infinite}
+@keyframes ew-skeleton{0%{background-position:120% 0}100%{background-position:-80% 0}}
+@media (prefers-reduced-motion:reduce){.cat-thumb{animation:none}}
